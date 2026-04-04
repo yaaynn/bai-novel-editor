@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
@@ -102,7 +102,7 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
     // 读取目录中的所有文件和目录
     const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
     for (const entry of entries) {
-      const fullPath = path.join(entry.parentPath, entry.name)
+      const fullPath = path.join(directoryPath, entry.name)
 
       // 检查是否为目录
       if (entry.isDirectory()) {
@@ -150,6 +150,21 @@ watchDir('./my-directory')
 function initialIpcMain(): void {
   ipcMain.on('ping', () => console.log('pong'))
 
+  // 打开目录选择对话框（带新建文件夹按钮）
+  ipcMain.handle(
+    channels.OPEN_DIRECTORY_DIALOG,
+    async (): Promise<string | undefined> => {
+      const result = await dialog.showOpenDialog({
+        properties: ['openDirectory', 'createDirectory'],
+        title: '选择工作区目录'
+      })
+      if (result.canceled || result.filePaths.length === 0) {
+        return undefined
+      }
+      return result.filePaths[0]
+    }
+  )
+
   ipcMain.handle(
     channels.GET_DIRECTORY_TREE,
     async (_, directoryPath: string): Promise<TreeDataNode | undefined> => {
@@ -167,5 +182,90 @@ function initialIpcMain(): void {
   )
   ipcMain.handle(channels.READ_FILE, async (_, filePath: string): Promise<string> => {
     return fs.readFileSync(filePath, 'utf8')
+  })
+
+  // 创建目录
+  ipcMain.handle(
+    'create-directory',
+    async (_, parentPath: string, dirName: string): Promise<string | undefined> => {
+      try {
+        const newDirPath = path.join(parentPath, dirName)
+        if (!fs.existsSync(newDirPath)) {
+          fs.mkdirSync(newDirPath, { recursive: true })
+          return newDirPath
+        }
+        return undefined
+      } catch (error) {
+        console.error('Error creating directory:', error)
+        return undefined
+      }
+    }
+  )
+
+  // 创建文件
+  ipcMain.handle(
+    'create-file',
+    async (_, parentPath: string, fileName: string, content: string = ''): Promise<string | undefined> => {
+      try {
+        const newFilePath = path.join(parentPath, fileName)
+        if (!fs.existsSync(newFilePath)) {
+          fs.writeFileSync(newFilePath, content, 'utf8')
+          return newFilePath
+        }
+        return undefined
+      } catch (error) {
+        console.error('Error creating file:', error)
+        return undefined
+      }
+    }
+  )
+
+  // 删除文件或目录
+  ipcMain.handle('delete-path', async (_, targetPath: string): Promise<boolean> => {
+    try {
+      const stats = fs.statSync(targetPath)
+      if (stats.isDirectory()) {
+        fs.rmSync(targetPath, { recursive: true })
+      } else {
+        fs.unlinkSync(targetPath)
+      }
+      return true
+    } catch (error) {
+      console.error('Error deleting path:', error)
+      return false
+    }
+  })
+
+  // 重命名文件或目录
+  ipcMain.handle(
+    'rename-path',
+    async (_, oldPath: string, newName: string): Promise<string | undefined> => {
+      try {
+        const dir = path.dirname(oldPath)
+        const newPath = path.join(dir, newName)
+        if (!fs.existsSync(newPath)) {
+          fs.renameSync(oldPath, newPath)
+          return newPath
+        }
+        return undefined
+      } catch (error) {
+        console.error('Error renaming path:', error)
+        return undefined
+      }
+    }
+  )
+
+  // 打开路径（使用系统文件管理器）
+  ipcMain.handle('open-path', async (_, targetPath: string): Promise<void> => {
+    shell.openPath(targetPath)
+  })
+
+  // 获取父目录路径
+  ipcMain.handle('get-parent-path', async (_, filePath: string): Promise<string | undefined> => {
+    try {
+      return path.dirname(filePath)
+    } catch {
+      return undefined
+    }
   })
 }

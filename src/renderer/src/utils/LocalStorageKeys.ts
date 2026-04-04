@@ -1,3 +1,5 @@
 export const LocalStorageKeys = {
-  SAY_DATA: "SAY_DATA",
+  SAY_DATA: 'SAY_DATA',
+  CREATE_NAME_SAVED: 'CREATE_NAME_SAVED',
+  WORKSPACE_PATH: 'WORKSPACE_PATH'
 };

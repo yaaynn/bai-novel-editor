@@ -1,20 +1,98 @@
-import { DownOutlined, FileOutlined, FolderOutlined, LoadingOutlined } from '@ant-design/icons'
+import {
+  DownOutlined,
+  FolderOpenOutlined,
+  LoadingOutlined,
+  SwapOutlined,
+  UserOutlined,
+  CameraOutlined,
+  ToolOutlined,
+  ThunderboltOutlined,
+  TeamOutlined,
+  FileTextOutlined
+} from '@ant-design/icons'
 import Tree from 'antd/es/tree/Tree'
-import { JSX, Key } from 'react'
-import { Spin, TreeDataNode } from 'antd'
+import { JSX, useState } from 'react'
+import { Spin, TreeDataNode, Tooltip, message, Modal, Input, TreeProps } from 'antd'
 import { useCore } from '../providers/CoreProvider'
 import { ContextMenu } from './ContextMenu'
 import { ContextMenuItem } from './ContextMenu/ContextMenuItem'
-import Icon from '@mdi/react'
-import { mdiDesktopClassic } from '@mdi/js'
+
+// 文件类型配置
+export const FILE_TYPES = {
+  role: { icon: <UserOutlined />, color: '#1890ff', label: '角色' },
+  scene: { icon: <CameraOutlined />, color: '#52c41a', label: '场景' },
+  item: { icon: <ToolOutlined />, color: '#fa8c16', label: '装备' },
+  skill: { icon: <ThunderboltOutlined />, color: '#722ed1', label: '技能' },
+  faction: { icon: <TeamOutlined />, color: '#eb2f96', label: '势力' }
+} as const
+
+export type FileType = keyof typeof FILE_TYPES
+
+// 获取文件类型
+export function getFileType(filename: string): FileType | 'folder' | 'other' {
+  const ext = filename.split('.').pop()?.toLowerCase()
+  if (ext === 'role') return 'role'
+  if (ext === 'scene') return 'scene'
+  if (ext === 'item') return 'item'
+  if (ext === 'skill') return 'skill'
+  if (ext === 'faction') return 'faction'
+  return 'other'
+}
+
+// 自定义树节点数据
+export interface ExplorerTreeNode extends TreeDataNode {
+  isLeaf?: boolean
+  title?: string | JSX.Element
+}
+
+// 右键菜单状态
+interface ContextMenuState {
+  visible: boolean
+  position: { x: number; y: number }
+  targetNode: ExplorerTreeNode | null
+}
+
+// 新建类型弹窗状态
+interface NewFileModalState {
+  visible: boolean
+  type: 'file' | 'folder'
+}
 
 export interface ExplorerProps {
   fileTreeDataNode: TreeDataNode[]
+  workspacePath?: string
+  onChangeWorkspace?: () => void
+  onRefresh?: () => void
 }
+
 export const Explorer = (props: ExplorerProps): JSX.Element => {
   const { core } = useCore()
-  function handleSelect(_, { node, selected }): void {
-    if (selected) {
+  const [contextMenu, setContextMenu] = useState<ContextMenuState>({
+    visible: false,
+    position: { x: 0, y: 0 },
+    targetNode: null
+  })
+  const [newFileModal, setNewFileModal] = useState<NewFileModalState>({
+    visible: false,
+    type: 'file'
+  })
+  const [newFileName, setNewFileName] = useState('')
+  const [isLoading, setIsLoading] = useState(false)
+
+  // 获取目标路径（如果是文件则用父目录，如果是文件夹则用该目录）
+  const getTargetPath = (node: ExplorerTreeNode): string => {
+    const key = node.key as string
+    if (node.isLeaf) {
+      // 文件，取父目录
+      return key.substring(0, key.lastIndexOf('/'))
+    }
+    return key
+  }
+
+  // 点击节点
+  const handleSelect: TreeProps['onSelect'] = (_, info) => {
+    const node = info.node as ExplorerTreeNode
+    if (info.selected) {
       if (node.isLeaf) {
         core.bus.emit('explorer:file:click', node)
       } else {
@@ -23,47 +101,348 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     }
   }
 
-  function handleRightClick({ event, node }): void {
-    console.log(event, node)
+  // 右键点击
+  const handleRightClick: TreeProps['onRightClick'] = (info) => {
+    info.event.preventDefault()
+    const node = info.node as ExplorerTreeNode
+    setContextMenu({
+      visible: true,
+      position: { x: info.event.clientX, y: info.event.clientY },
+      targetNode: node
+    })
   }
 
-  function handleActiveChange(key: Key): void {
-    console.log(key)
+  // 关闭右键菜单
+  function closeContextMenu(): void {
+    setContextMenu((prev) => ({ ...prev, visible: false }))
+  }
+
+  // 打开新建文件/文件夹弹窗
+  const openNewItemModal = (type: 'file' | 'folder'): void => {
+    closeContextMenu()
+    setNewFileModal({ visible: true, type })
+    setNewFileName('')
+  }
+
+  // 确认新建
+  const confirmNewItem = async (): Promise<void> => {
+    if (!contextMenu.targetNode || !newFileName.trim()) {
+      message.warning('请输入名称')
+      return
+    }
+
+    const targetPath = getTargetPath(contextMenu.targetNode)
+    const name = newFileName.trim()
+
+    setIsLoading(true)
+    try {
+      if (newFileModal.type === 'file') {
+        // 添加扩展名
+        const fileName = name.includes('.') ? name : `${name}.role`
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const result = await window.api.createFile(targetPath, fileName)
+        if (result) {
+          message.success('文件创建成功')
+          props.onRefresh?.()
+        } else {
+          message.error('文件已存在或创建失败')
+        }
+      } else {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const result = await window.api.createDirectory(targetPath, name)
+        if (result) {
+          message.success('文件夹创建成功')
+          props.onRefresh?.()
+        } else {
+          message.error('文件夹已存在或创建失败')
+        }
+      }
+    } finally {
+      setIsLoading(false)
+      setNewFileModal((prev) => ({ ...prev, visible: false }))
+      setNewFileName('')
+    }
+  }
+
+  // 删除
+  const handleDelete = async (): Promise<void> => {
+    if (!contextMenu.targetNode) return
+    const name = contextMenu.targetNode.title?.toString() || '文件'
+    const key = contextMenu.targetNode.key as string
+
+    Modal.confirm({
+      title: '确认删除',
+      content: `确定要删除 "${name}" 吗？${contextMenu.targetNode.isLeaf ? '' : '（文件夹内的所有内容也会被删除）'}`,
+      okText: '删除',
+      okType: 'danger',
+      cancelText: '取消',
+      onOk: async () => {
+        setIsLoading(true)
+        try {
+          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+          // @ts-ignore
+          const result = await window.api.deletePath(key)
+          if (result) {
+            message.success('删除成功')
+            props.onRefresh?.()
+          } else {
+            message.error('删除失败')
+          }
+        } finally {
+          setIsLoading(false)
+          closeContextMenu()
+        }
+      },
+      onCancel: () => {
+        closeContextMenu()
+      }
+    })
+  }
+
+  // 重命名
+  const [renameModal, setRenameModal] = useState<{ visible: boolean; oldName: string }>({
+    visible: false,
+    oldName: ''
+  })
+  const [renameValue, setRenameValue] = useState('')
+
+  const handleRename = async (): Promise<void> => {
+    if (!contextMenu.targetNode) return
+    const oldName = contextMenu.targetNode.title?.toString() || ''
+    closeContextMenu()
+    setRenameModal({ visible: true, oldName })
+    setRenameValue(oldName)
+  }
+
+  const confirmRename = async (): Promise<void> => {
+    if (!contextMenu.targetNode || !renameValue.trim()) {
+      message.warning('请输入新名称')
+      return
+    }
+
+    const key = contextMenu.targetNode.key as string
+    setIsLoading(true)
+    try {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      const result = await window.api.renamePath(key, renameValue.trim())
+      if (result) {
+        message.success('重命名成功')
+        props.onRefresh?.()
+      } else {
+        message.error('重命名失败，新名称可能已存在')
+      }
+    } finally {
+      setIsLoading(false)
+      setRenameModal({ visible: false, oldName: '' })
+      setRenameValue('')
+    }
+  }
+
+  // 在文件资源管理器中打开
+  const handleOpenInExplorer = (): void => {
+    closeContextMenu()
+    const targetPath = contextMenu.targetNode
+      ? getTargetPath(contextMenu.targetNode)
+      : props.workspacePath
+    if (targetPath) {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      window.api.openPath(targetPath)
+    }
+  }
+
+  // 自定义树节点渲染 - 添加图标
+  const customTitleRender: TreeProps['titleRender'] = (nodeData) => {
+    const node = nodeData as ExplorerTreeNode
+    const title = node.title as string
+    const isFolder = !nodeData.isLeaf
+
+    if (isFolder) {
+      return (
+        <div className='flex items-center gap-2'>
+          <FolderOpenOutlined className='text-yellow-500' />
+          <span>{title}</span>
+        </div>
+      )
+    }
+
+    // 根据文件类型显示图标
+    const fileType = getFileType(title)
+    if (fileType === 'other') {
+      return (
+        <div className='flex items-center gap-2'>
+          <FileTextOutlined className='text-gray-400' />
+          <span>{title}</span>
+        </div>
+      )
+    }
+
+    const config = FILE_TYPES[fileType]
+    return (
+      <div className='flex items-center gap-2'>
+        <span style={{ color: config.color }}>{config.icon}</span>
+        <span>{title}</span>
+      </div>
+    )
+  }
+
+  // 右键菜单项
+  const getMenuItems = () => {
+    const isFolder = contextMenu.targetNode && !contextMenu.targetNode.isLeaf
+    const items: Array<{
+      key: string
+      icon: JSX.Element
+      title: string
+      onClick: () => void
+      danger?: boolean
+    }> = []
+
+    if (isFolder) {
+      items.push(
+        { key: 'newFile', icon: <FileTextOutlined />, title: '新建文件', onClick: () => openNewItemModal('file') },
+        { key: 'newFolder', icon: <FolderOpenOutlined />, title: '新建文件夹', onClick: () => openNewItemModal('folder') }
+      )
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+    }
+
+    items.push(
+      { key: 'rename', icon: <FileTextOutlined />, title: '重命名', onClick: handleRename },
+      { key: 'delete', icon: <FileTextOutlined />, title: '删除', onClick: handleDelete, danger: true }
+    )
+    items.push({ key: 'sep2', icon: <></>, title: '-', onClick: () => {} } as any)
+    items.push({ key: 'openInExplorer', icon: <FolderOpenOutlined />, title: '在文件资源管理器中打开', onClick: handleOpenInExplorer })
+
+    return items
   }
 
   return (
     <div className={'w-full h-full relative box-border mb-1'}>
-      <ContextMenu>
-        <ContextMenuItem icon={<FileOutlined />} title={'新建文件'} />
-        <ContextMenuItem icon={<FolderOutlined />} title={'新建文件夹'} />
-        <ContextMenuItem
-          icon={<Icon path={mdiDesktopClassic} />}
-          title={'在文件资源管理器中打开'}
-        />
-        <ContextMenuItem type={'line'} />
+      {/* 右键菜单 */}
+      <ContextMenu
+        visible={contextMenu.visible}
+        position={contextMenu.position}
+        onClose={closeContextMenu}
+      >
+        {getMenuItems().map((item) =>
+          item.title === '-' ? (
+            <ContextMenuItem key={item.key} type='line' />
+          ) : (
+            <ContextMenuItem
+              key={item.key}
+              icon={item.icon}
+              title={item.title}
+              onClick={item.onClick}
+            />
+          )
+        )}
       </ContextMenu>
-      <div className={'pl-2 pt-1 pb-1 border-b border-gray-300 bg-gray-300'}>资源管理器</div>
+
+      {/* 工作区头部 */}
+      <div className='pl-2 pt-1 pb-1 border-b border-gray-300 bg-gray-200 flex items-center justify-between'>
+        <div className='flex items-center overflow-hidden'>
+          <span className='font-semibold text-gray-700 shrink-0'>资源管理器</span>
+          {props.workspacePath && (
+            <Tooltip title={props.workspacePath}>
+              <span className='ml-2 text-xs text-gray-500 truncate max-w-[150px]'>
+                {props.workspacePath.split(/[/\\]/).pop()}
+              </span>
+            </Tooltip>
+          )}
+        </div>
+        <Tooltip title='切换工作区'>
+          <SwapOutlined
+            className='mr-2 cursor-pointer text-gray-500 hover:text-blue-500 transition-colors'
+            onClick={() => props.onChangeWorkspace?.()}
+          />
+        </Tooltip>
+      </div>
+
+      {/* 文件类型图例 */}
+      <div className='px-2 py-1 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-2 text-xs'>
+        {Object.entries(FILE_TYPES).map(([type, config]) => (
+          <span key={type} className='flex items-center gap-1 text-gray-600'>
+            <span style={{ color: config.color }}>{config.icon}</span>
+            <span>{config.label}</span>
+          </span>
+        ))}
+        <span className='flex items-center gap-1 text-gray-600'>
+          <FolderOpenOutlined className='text-yellow-500' />
+          <span>文件夹</span>
+        </span>
+      </div>
+
+      {/* 文件树 */}
       <div
         className={'absolute left-0 bottom-0 right-0 box-border pt-1 pb-1 overflow-auto'}
-        style={{ top: '33px' }}
+        style={{ top: '65px' }}
       >
         {!props.fileTreeDataNode || props.fileTreeDataNode.length == 0 ? (
           <div className={'h-full w-full flex justify-center items-center bg-gray-100'}>
-            <Spin indicator={<LoadingOutlined spin />} size="large" />
+            <Spin indicator={<LoadingOutlined spin />} size='large' />
           </div>
         ) : (
           <Tree
             className={'w-full'}
             showLine
             switcherIcon={<DownOutlined />}
-            defaultExpandedKeys={['0-0-0']}
             treeData={props.fileTreeDataNode}
             onSelect={handleSelect}
             onRightClick={handleRightClick}
-            onActiveChange={handleActiveChange}
+            titleRender={customTitleRender}
           />
         )}
       </div>
+
+      {/* 新建文件/文件夹弹窗 */}
+      <Modal
+        title={newFileModal.type === 'file' ? '新建文件' : '新建文件夹'}
+        open={newFileModal.visible}
+        onOk={confirmNewItem}
+        onCancel={() => {
+          setNewFileModal((prev) => ({ ...prev, visible: false }))
+          setNewFileName('')
+        }}
+        confirmLoading={isLoading}
+        okText='创建'
+        cancelText='取消'
+      >
+        <div className='py-4'>
+          <Input
+            placeholder={newFileModal.type === 'file' ? '请输入文件名（默认 .role）' : '请输入文件夹名称'}
+            value={newFileName}
+            onChange={(e) => setNewFileName(e.target.value)}
+            onPressEnter={confirmNewItem}
+            autoFocus
+          />
+        </div>
+      </Modal>
+
+      {/* 重命名弹窗 */}
+      <Modal
+        title='重命名'
+        open={renameModal.visible}
+        onOk={confirmRename}
+        onCancel={() => {
+          setRenameModal({ visible: false, oldName: '' })
+          setRenameValue('')
+        }}
+        confirmLoading={isLoading}
+        okText='确定'
+        cancelText='取消'
+      >
+        <div className='py-4'>
+          <Input
+            placeholder='请输入新名称'
+            value={renameValue}
+            onChange={(e) => setRenameValue(e.target.value)}
+            onPressEnter={confirmRename}
+            autoFocus
+          />
+        </div>
+      </Modal>
     </div>
   )
 }

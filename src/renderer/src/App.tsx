@@ -1,4 +1,4 @@
-import { JSX, useEffect, useState } from 'react'
+import { JSX, useEffect, useState, useCallback } from 'react'
 import { TopMenu } from './components/TopMenu'
 import { menus } from './configs/menus'
 import { TreeDataNode } from 'antd'
@@ -6,23 +6,62 @@ import { Explorer } from './components/Explorer'
 import { MainEditWindow } from './components/MainEditWindow'
 import { Allotment } from 'allotment'
 import { BottomToolbarComponent } from './components/BottomToolbarComponent'
+import { WorkspaceSelector } from './components/WorkspaceSelector'
+import { LocalStorageKeys } from './utils/LocalStorageKeys'
 
 function App(): JSX.Element {
-  const [treeDataNode, setTreeDataNode] = useState<TreeDataNode | undefined>(void 0)
-
+  // 工作区路径
+  const [workspacePath, setWorkspacePath] = useState<string | undefined>(undefined)
+  // 文件树数据
+  const [treeDataNode, setTreeDataNode] = useState<TreeDataNode | undefined>(undefined)
+  // 是否正在加载
+  const [isLoading, setIsLoading] = useState<boolean>(false)
+  // 是否显示底部工具栏
   const [openBottomToolbarWindow, setOpenBottomToolbarWindow] = useState<boolean>(false)
 
+  // 更新底部工具栏显示状态
   function handleUpdateBottomToolbarWindow(windowCount: number): void {
     setOpenBottomToolbarWindow(windowCount > 0)
   }
 
-  useEffect(() => {
+  // 加载工作区
+  const loadWorkspace = useCallback((path: string): void => {
+    setIsLoading(true)
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
-    window.api.getDirectoryTree('E:\\MMMM\\xs').then((treeData) => {
+    window.api.getDirectoryTree(path).then((treeData) => {
       setTreeDataNode(treeData)
+      setWorkspacePath(path)
+      setIsLoading(false)
+    }).catch(() => {
+      setIsLoading(false)
     })
   }, [])
+
+  // 刷新文件树
+  const refreshFileTree = useCallback((): void => {
+    if (workspacePath) {
+      loadWorkspace(workspacePath)
+    }
+  }, [workspacePath, loadWorkspace])
+
+  // 工作区选中回调
+  const handleWorkspaceSelected = (path: string): void => {
+    loadWorkspace(path)
+  }
+
+  // 初始化：检查是否有保存的工作区
+  useEffect(() => {
+    const savedPath = localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH)
+    if (savedPath) {
+      loadWorkspace(savedPath)
+    }
+  }, [])
+
+  // 未选择工作区时显示选择器
+  if (!workspacePath) {
+    return <WorkspaceSelector onWorkspaceSelected={handleWorkspaceSelected} isLoading={isLoading} />
+  }
 
   return (
     <div className={'h-screen w-screen relative'}>
@@ -32,7 +71,17 @@ function App(): JSX.Element {
       <Allotment minSize={100}>
         {/*顶部菜单*/}
         <Allotment.Pane preferredSize={300} className={'h-full'}>
-          <Explorer fileTreeDataNode={treeDataNode ? [treeDataNode] : []} />
+          <Explorer
+            fileTreeDataNode={treeDataNode ? [treeDataNode] : []}
+            workspacePath={workspacePath}
+            onRefresh={refreshFileTree}
+            onChangeWorkspace={() => {
+              // 清除工作区，回到选择界面
+              localStorage.removeItem(LocalStorageKeys.WORKSPACE_PATH)
+              setWorkspacePath(undefined)
+              setTreeDataNode(undefined)
+            }}
+          />
         </Allotment.Pane>
         {/*主区域*/}
         <Allotment vertical={true}>
