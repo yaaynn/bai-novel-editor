@@ -14,6 +14,16 @@ export interface IElectronWindowAPI {
   renamePath: (oldPath: string, newName: string) => Promise<string | undefined>
   openPath: (targetPath: string) => Promise<void>
   getParentPath: (filePath: string) => Promise<string | undefined>
+  // 章节相关
+  checkChapterFolder: (folderPath: string) => Promise<{ isChapterFolder: boolean; chapterFilePath?: string }>
+  getChapterFiles: (folderPath: string) => Promise<string[]>
+  createNovel: (parentPath: string, novelName: string) => Promise<string | undefined>
+  updateChapterFile: (chapterFilePath: string, content: string) => Promise<boolean>
+  addChapter: (novelPath: string, chapterTitle: string, insertIndex?: number) => Promise<{ filePath: string; index: number } | undefined>
+  deleteChapter: (novelPath: string, chapterFile: string) => Promise<boolean>
+  readChapters: (chapterInfos: { file: string; novelPath: string }[]) => Promise<{ file: string; content: string }[]>
+  uploadCover: (novelPath: string, fileName: string, file: File) => Promise<string | false>
+  readImageBase64: (novelPath: string, relativePath: string) => Promise<string | false>
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
@@ -54,6 +64,44 @@ const api: IElectronWindowAPI = {
   // 获取父目录路径
   getParentPath: (filePath: string): Promise<string | undefined> => {
     return ipcRenderer.invoke('get-parent-path', filePath)
+  },
+  // 检查是否为章节文件夹
+  checkChapterFolder: (folderPath: string): Promise<{ isChapterFolder: boolean; chapterFilePath?: string }> => {
+    return ipcRenderer.invoke('check-chapter-folder', folderPath)
+  },
+  // 获取章节文件列表
+  getChapterFiles: (folderPath: string): Promise<string[]> => {
+    return ipcRenderer.invoke('get-chapter-files', folderPath)
+  },
+  // 创建新小说
+  createNovel: (parentPath: string, novelName: string): Promise<string | undefined> => {
+    return ipcRenderer.invoke('create-novel', parentPath, novelName)
+  },
+  // 更新 .chapter 文件
+  updateChapterFile: (chapterFilePath: string, content: string): Promise<boolean> => {
+    return ipcRenderer.invoke('update-chapter-file', chapterFilePath, content)
+  },
+  // 添加章节
+  addChapter: (novelPath: string, chapterTitle: string, insertIndex?: number): Promise<{ filePath: string; index: number } | undefined> => {
+    return ipcRenderer.invoke('add-chapter', novelPath, chapterTitle, insertIndex)
+  },
+  // 删除章节
+  deleteChapter: (novelPath: string, chapterFile: string): Promise<boolean> => {
+    return ipcRenderer.invoke('delete-chapter', novelPath, chapterFile)
+  },
+  // 读取多个章节
+  readChapters: (chapterInfos: { file: string; novelPath: string }[]): Promise<{ file: string; content: string }[]> => {
+    return ipcRenderer.invoke('read-chapters', chapterInfos)
+  },
+  // 上传封面
+  uploadCover: async (novelPath: string, fileName: string, file: File): Promise<string | false> => {
+    const arrayBuffer = await file.arrayBuffer()
+    const data = Array.from(new Uint8Array(arrayBuffer))
+    return ipcRenderer.invoke('upload-cover', novelPath, fileName, { type: file.type, data })
+  },
+  // 读取图片并返回 base64
+  readImageBase64: (novelPath: string, relativePath: string): Promise<string | false> => {
+    return ipcRenderer.invoke('read-image-base64', novelPath, relativePath)
   }
 }
 

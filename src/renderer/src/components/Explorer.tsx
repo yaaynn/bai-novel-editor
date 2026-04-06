@@ -8,7 +8,8 @@ import {
   ToolOutlined,
   ThunderboltOutlined,
   TeamOutlined,
-  FileTextOutlined
+  FileTextOutlined,
+  BookOutlined
 } from '@ant-design/icons'
 import Tree from 'antd/es/tree/Tree'
 import { JSX, useState } from 'react'
@@ -16,6 +17,7 @@ import { Spin, TreeDataNode, Tooltip, message, Modal, Input, TreeProps } from 'a
 import { useCore } from '../providers/CoreProvider'
 import { ContextMenu } from './ContextMenu'
 import { ContextMenuItem } from './ContextMenu/ContextMenuItem'
+import { NovelSettings } from './NovelSettings'
 
 // 文件类型配置
 export const FILE_TYPES = {
@@ -23,7 +25,8 @@ export const FILE_TYPES = {
   scene: { icon: <CameraOutlined />, color: '#52c41a', label: '场景' },
   item: { icon: <ToolOutlined />, color: '#fa8c16', label: '装备' },
   skill: { icon: <ThunderboltOutlined />, color: '#722ed1', label: '技能' },
-  faction: { icon: <TeamOutlined />, color: '#eb2f96', label: '势力' }
+  faction: { icon: <TeamOutlined />, color: '#eb2f96', label: '势力' },
+  novel: { icon: <BookOutlined />, color: '#13c2c2', label: '小说' }
 } as const
 
 export type FileType = keyof typeof FILE_TYPES
@@ -36,6 +39,7 @@ export function getFileType(filename: string): FileType | 'folder' | 'other' {
   if (ext === 'item') return 'item'
   if (ext === 'skill') return 'skill'
   if (ext === 'faction') return 'faction'
+  if (ext === 'chapter') return 'novel'
   return 'other'
 }
 
@@ -43,6 +47,8 @@ export function getFileType(filename: string): FileType | 'folder' | 'other' {
 export interface ExplorerTreeNode extends TreeDataNode {
   isLeaf?: boolean
   title?: string | JSX.Element
+  isChapterFolder?: boolean
+  isNovel?: boolean
 }
 
 // 右键菜单状态
@@ -55,7 +61,7 @@ interface ContextMenuState {
 // 新建类型弹窗状态
 interface NewFileModalState {
   visible: boolean
-  type: 'file' | 'folder'
+  type: 'file' | 'folder' | 'novel'
 }
 
 export interface ExplorerProps {
@@ -63,6 +69,9 @@ export interface ExplorerProps {
   workspacePath?: string
   onChangeWorkspace?: () => void
   onRefresh?: () => void
+  onOpenNovel?: (folderPath: string) => void
+  onCreateNovel?: () => void
+  onNovelSettings?: (folderPath: string, chapterFilePath: string) => void
 }
 
 export const Explorer = (props: ExplorerProps): JSX.Element => {
@@ -93,6 +102,13 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   const handleSelect: TreeProps['onSelect'] = (_, info) => {
     const node = info.node as ExplorerTreeNode
     if (info.selected) {
+      // 检查是否为章节文件夹
+      if (node.isChapterFolder || node.isNovel) {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        core.bus.emit('explorer:open-novel', node.key as string)
+        return
+      }
       if (node.isLeaf) {
         core.bus.emit('explorer:file:click', node)
       } else {
@@ -118,7 +134,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   // 打开新建文件/文件夹弹窗
-  const openNewItemModal = (type: 'file' | 'folder'): void => {
+  const openNewItemModal = (type: 'file' | 'folder' | 'novel'): void => {
     closeContextMenu()
     setNewFileModal({ visible: true, type })
     setNewFileName('')
@@ -136,7 +152,20 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
 
     setIsLoading(true)
     try {
-      if (newFileModal.type === 'file') {
+      if (newFileModal.type === 'novel') {
+        // 创建新小说
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const result = await window.api.createNovel(targetPath, name)
+        if (result) {
+          message.success('小说创建成功')
+          props.onRefresh?.()
+          // 可选：自动打开新创建的小说
+          props.onOpenNovel?.(result)
+        } else {
+          message.error('小说已存在或创建失败')
+        }
+      } else if (newFileModal.type === 'file') {
         // 添加扩展名
         const fileName = name.includes('.') ? name : `${name}.role`
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -207,6 +236,10 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     oldName: ''
   })
   const [renameValue, setRenameValue] = useState('')
+  const [settingsModal, setSettingsModal] = useState<{ visible: boolean; folderPath: string }>({
+    visible: false,
+    folderPath: ''
+  })
 
   const handleRename = async (): Promise<void> => {
     if (!contextMenu.targetNode) return
@@ -254,6 +287,16 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     }
   }
 
+  // 打开小说设置
+  const handleOpenSettings = (): void => {
+    closeContextMenu()
+    if (contextMenu.targetNode) {
+      const folderPath = contextMenu.targetNode.key as string
+      setSettingsModal({ visible: true, folderPath })
+      props.onNovelSettings?.(folderPath, `${folderPath}/.chapter`)
+    }
+  }
+
   // 自定义树节点渲染 - 添加图标
   const customTitleRender: TreeProps['titleRender'] = (nodeData) => {
     const node = nodeData as ExplorerTreeNode
@@ -261,6 +304,15 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     const isFolder = !nodeData.isLeaf
 
     if (isFolder) {
+      // 检查是否为章节文件夹（通过 isChapterFolder 属性）
+      if (node.isChapterFolder) {
+        return (
+          <div className='flex items-center gap-2'>
+            <BookOutlined className='text-cyan-500' />
+            <span className='font-medium text-cyan-600'>{title}</span>
+          </div>
+        )
+      }
       return (
         <div className='flex items-center gap-2'>
           <FolderOpenOutlined className='text-yellow-500' />
@@ -292,6 +344,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   // 右键菜单项
   const getMenuItems = () => {
     const isFolder = contextMenu.targetNode && !contextMenu.targetNode.isLeaf
+    const isChapterFolder = contextMenu.targetNode?.isChapterFolder
     const items: Array<{
       key: string
       icon: JSX.Element
@@ -300,10 +353,21 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       danger?: boolean
     }> = []
 
-    if (isFolder) {
+    if (isFolder && !isChapterFolder) {
+      // 普通文件夹
       items.push(
         { key: 'newFile', icon: <FileTextOutlined />, title: '新建文件', onClick: () => openNewItemModal('file') },
-        { key: 'newFolder', icon: <FolderOpenOutlined />, title: '新建文件夹', onClick: () => openNewItemModal('folder') }
+        { key: 'newFolder', icon: <FolderOpenOutlined />, title: '新建文件夹', onClick: () => openNewItemModal('folder') },
+        { key: 'newNovel', icon: <BookOutlined />, title: '新建小说', onClick: () => openNewItemModal('novel') }
+      )
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+    }
+
+    if (isChapterFolder) {
+      // 章节文件夹
+      items.push(
+        { key: 'openNovel', icon: <BookOutlined />, title: '打开小说', onClick: () => props.onOpenNovel?.(contextMenu.targetNode!.key as string) },
+        { key: 'novelSettings', icon: <FileTextOutlined />, title: '小说设置', onClick: handleOpenSettings }
       )
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
     }
@@ -398,7 +462,13 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
 
       {/* 新建文件/文件夹弹窗 */}
       <Modal
-        title={newFileModal.type === 'file' ? '新建文件' : '新建文件夹'}
+        title={
+          newFileModal.type === 'file'
+            ? '新建文件'
+            : newFileModal.type === 'novel'
+            ? '新建小说'
+            : '新建文件夹'
+        }
         open={newFileModal.visible}
         onOk={confirmNewItem}
         onCancel={() => {
@@ -411,12 +481,23 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       >
         <div className='py-4'>
           <Input
-            placeholder={newFileModal.type === 'file' ? '请输入文件名（默认 .role）' : '请输入文件夹名称'}
+            placeholder={
+              newFileModal.type === 'file'
+                ? '请输入文件名（默认 .role）'
+                : newFileModal.type === 'novel'
+                ? '请输入小说名称'
+                : '请输入文件夹名称'
+            }
             value={newFileName}
             onChange={(e) => setNewFileName(e.target.value)}
             onPressEnter={confirmNewItem}
             autoFocus
           />
+          {newFileModal.type === 'novel' && (
+            <p className='mt-2 text-sm text-gray-500'>
+              小说文件夹会包含 .chapter 文件用于记录章节信息
+            </p>
+          )}
         </div>
       </Modal>
 
@@ -443,6 +524,26 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           />
         </div>
       </Modal>
+
+      {/* 小说设置弹窗 */}
+      <NovelSettings
+        open={settingsModal.visible}
+        chapterFilePath={`${settingsModal.folderPath}/.chapter`}
+        onClose={() => setSettingsModal({ visible: false, folderPath: '' })}
+        onSave={async (data) => {
+          try {
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            return await window.api.updateChapterFile(
+              `${settingsModal.folderPath}/.chapter`,
+              JSON.stringify(data, null, 2)
+            )
+          } catch (error) {
+            console.error('保存小说设置失败:', error)
+            return false
+          }
+        }}
+      />
     </div>
   )
 }

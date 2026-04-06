@@ -4,6 +4,7 @@ import { menus } from './configs/menus'
 import { TreeDataNode } from 'antd'
 import { Explorer } from './components/Explorer'
 import { MainEditWindow } from './components/MainEditWindow'
+import { NovelSettings } from './components/NovelSettings'
 import { Allotment } from 'allotment'
 import { BottomToolbarComponent } from './components/BottomToolbarComponent'
 import { WorkspaceSelector } from './components/WorkspaceSelector'
@@ -18,6 +19,16 @@ function App(): JSX.Element {
   const [isLoading, setIsLoading] = useState<boolean>(false)
   // 是否显示底部工具栏
   const [openBottomToolbarWindow, setOpenBottomToolbarWindow] = useState<boolean>(false)
+  // 小说设置弹窗状态
+  const [novelSettings, setNovelSettings] = useState<{
+    visible: boolean
+    folderPath: string
+    chapterFilePath: string
+  }>({
+    visible: false,
+    folderPath: '',
+    chapterFilePath: ''
+  })
 
   // 更新底部工具栏显示状态
   function handleUpdateBottomToolbarWindow(windowCount: number): void {
@@ -81,6 +92,13 @@ function App(): JSX.Element {
               setWorkspacePath(undefined)
               setTreeDataNode(undefined)
             }}
+            onNovelSettings={(folderPath, chapterFilePath) => {
+              setNovelSettings({
+                visible: true,
+                folderPath,
+                chapterFilePath
+              })
+            }}
           />
         </Allotment.Pane>
         {/*主区域*/}
@@ -101,6 +119,26 @@ function App(): JSX.Element {
           </Allotment.Pane>
         </Allotment>
       </Allotment>
+
+      {/* 小说设置弹窗 */}
+      <NovelSettings
+        open={novelSettings.visible}
+        chapterFilePath={novelSettings.chapterFilePath}
+        onClose={() => setNovelSettings(prev => ({ ...prev, visible: false }))}
+        onSave={async (data) => {
+          try {
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            return await window.api.updateChapterFile(
+              novelSettings.chapterFilePath,
+              JSON.stringify(data, null, 2)
+            )
+          } catch (error) {
+            console.error('保存小说设置失败:', error)
+            return false
+          }
+        }}
+      />
     </div>
   )
 }

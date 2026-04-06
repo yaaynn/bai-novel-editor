@@ -101,8 +101,24 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
 
     // 读取目录中的所有文件和目录
     const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
+
+    // 检查是否为章节文件夹（包含 .chapter 文件）
+    const hasChapterFile = entries.some(
+      (entry) => !entry.isDirectory() && entry.name === '.chapter'
+    )
+
     for (const entry of entries) {
       const fullPath = path.join(directoryPath, entry.name)
+
+      // 跳过 .chapter 文件本身
+      if (entry.name === '.chapter' && !entry.isDirectory()) {
+        continue
+      }
+
+      // 跳过 .md 文件如果该目录是章节文件夹（章节内容不显示在树中）
+      if (entry.name.endsWith('.md') && hasChapterFile) {
+        continue
+      }
 
       // 检查是否为目录
       if (entry.isDirectory()) {
@@ -110,6 +126,14 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
         const childFileNodes = await traverseDirectory(fullPath)
 
         if (childFileNodes) {
+          // 标记章节文件夹
+          const entryEntries = fs.readdirSync(fullPath, { withFileTypes: true })
+          const isChapterFolder = entryEntries.some(
+            (e) => !e.isDirectory() && e.name === '.chapter'
+          )
+          if (isChapterFolder) {
+            childFileNodes.isChapterFolder = true
+          }
           rootNode?.children?.push(childFileNodes)
         }
       } else {
@@ -121,6 +145,12 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
         })
       }
     }
+
+    // 如果是章节文件夹，添加 isChapterFolder 属性
+    if (hasChapterFile) {
+      rootNode.isChapterFolder = true
+    }
+
     return rootNode
   } catch (error) {
     console.error(`Error reading directory: ${directoryPath}`, error)
@@ -268,4 +298,228 @@ function initialIpcMain(): void {
       return undefined
     }
   })
+
+  // 检查是否为章节文件夹（包含 .chapter 文件）
+  ipcMain.handle(
+    'check-chapter-folder',
+    async (_, folderPath: string): Promise<{ isChapterFolder: boolean; chapterFilePath?: string }> => {
+      try {
+        const chapterFilePath = path.join(folderPath, '.chapter')
+        if (fs.existsSync(chapterFilePath)) {
+          return { isChapterFolder: true, chapterFilePath }
+        }
+        return { isChapterFolder: false }
+      } catch {
+        return { isChapterFolder: false }
+      }
+    }
+  )
+
+  // 读取章节文件夹下的所有章节文件
+  ipcMain.handle(
+    'get-chapter-files',
+    async (_, folderPath: string): Promise<string[]> => {
+      try {
+        const entries = fs.readdirSync(folderPath, { withFileTypes: true })
+        const chapterFiles = entries
+          .filter(entry => !entry.isDirectory() && entry.name.endsWith('.md'))
+          .map(entry => path.join(folderPath, entry.name))
+          .sort()
+        return chapterFiles
+      } catch {
+        return []
+      }
+    }
+  )
+
+  // 创建新的小说项目
+  ipcMain.handle(
+    'create-novel',
+    async (_, parentPath: string, novelName: string): Promise<string | undefined> => {
+      try {
+        const novelPath = path.join(parentPath, novelName)
+        if (fs.existsSync(novelPath)) {
+          return undefined
+        }
+        // 创建文件夹
+        fs.mkdirSync(novelPath, { recursive: true })
+        // 创建 .chapter 文件
+        const chapterFile = {
+          name: novelName,
+          description: '',
+          author: '',
+          chapters: []
+        }
+        const chapterFilePath = path.join(novelPath, '.chapter')
+        fs.writeFileSync(chapterFilePath, JSON.stringify(chapterFile, null, 2), 'utf8')
+        return novelPath
+      } catch (error) {
+        console.error('Error creating novel:', error)
+        return undefined
+      }
+    }
+  )
+
+  // 更新 .chapter 文件
+  ipcMain.handle(
+    'update-chapter-file',
+    async (_, chapterFilePath: string, content: string): Promise<boolean> => {
+      try {
+        fs.writeFileSync(chapterFilePath, content, 'utf8')
+        return true
+      } catch (error) {
+        console.error('Error updating chapter file:', error)
+        return false
+      }
+    }
+  )
+
+  // 添加新章节
+  ipcMain.handle(
+    'add-chapter',
+    async (_, novelPath: string, chapterTitle: string, insertIndex?: number): Promise<{ filePath: string; index: number } | undefined> => {
+      try {
+        const chapterFilePath = path.join(novelPath, '.chapter')
+        const chapterContent = fs.readFileSync(chapterFilePath, 'utf8')
+        const chapterData = JSON.parse(chapterContent)
+
+        // 生成文件名
+        const chapterNumber = (chapterData.chapters?.length || 0) + 1
+        const fileName = `chapter-${String(chapterNumber).padStart(3, '0')}.md`
+        const filePath = path.join(novelPath, fileName)
+
+        // 如果文件已存在，添加后缀
+        let finalPath = filePath
+        let counter = 1
+        while (fs.existsSync(finalPath)) {
+          const name = `chapter-${String(chapterNumber).padStart(3, '0')}-${counter}`
+          finalPath = path.join(novelPath, `${name}.md`)
+          counter++
+        }
+
+        // 创建章节文件
+        fs.writeFileSync(finalPath, `# ${chapterTitle}\n\n`, 'utf8')
+
+        // 更新 .chapter 文件
+        const chapterInfo = {
+          id: `ch_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+          title: chapterTitle,
+          file: path.basename(finalPath)
+        }
+
+        if (insertIndex !== undefined && insertIndex >= 0) {
+          chapterData.chapters.splice(insertIndex, 0, chapterInfo)
+        } else {
+          chapterData.chapters.push(chapterInfo)
+        }
+
+        fs.writeFileSync(chapterFilePath, JSON.stringify(chapterData, null, 2), 'utf8')
+
+        const index = insertIndex !== undefined ? insertIndex : (chapterData.chapters.length - 1)
+        return { filePath: finalPath, index }
+      } catch (error) {
+        console.error('Error adding chapter:', error)
+        return undefined
+      }
+    }
+  )
+
+  // 删除章节
+  ipcMain.handle(
+    'delete-chapter',
+    async (_, novelPath: string, chapterFile: string): Promise<boolean> => {
+      try {
+        const chapterFilePath = path.join(novelPath, '.chapter')
+        const chapterContent = fs.readFileSync(chapterFilePath, 'utf8')
+        const chapterData = JSON.parse(chapterContent)
+
+        // 删除文件
+        const filePath = path.join(novelPath, chapterFile)
+        if (fs.existsSync(filePath)) {
+          fs.unlinkSync(filePath)
+        }
+
+        // 更新 .chapter 文件
+        chapterData.chapters = chapterData.chapters.filter((ch: { file: string }) => ch.file !== chapterFile)
+        fs.writeFileSync(chapterFilePath, JSON.stringify(chapterData, null, 2), 'utf8')
+
+        return true
+      } catch (error) {
+        console.error('Error deleting chapter:', error)
+        return false
+      }
+    }
+  )
+
+  // 读取多个章节文件
+  ipcMain.handle(
+    'read-chapters',
+    async (_, chapterInfos: { file: string; novelPath: string }[]): Promise<{ file: string; content: string }[]> => {
+      try {
+        const results: { file: string; content: string }[] = []
+        for (const { file, novelPath } of chapterInfos) {
+          const filePath = path.join(novelPath, file)
+          if (fs.existsSync(filePath)) {
+            const content = fs.readFileSync(filePath, 'utf8')
+            results.push({ file, content })
+          }
+        }
+        return results
+      } catch (error) {
+        console.error('Error reading chapters:', error)
+        return []
+      }
+    }
+  )
+
+  // 上传封面图片
+  ipcMain.handle(
+    'upload-cover',
+    async (_, novelPath: string, fileName: string, fileData: { type: string; data: number[] }): Promise<string | false> => {
+      try {
+        const coversDir = path.join(novelPath, 'covers')
+        if (!fs.existsSync(coversDir)) {
+          fs.mkdirSync(coversDir, { recursive: true })
+        }
+        const filePath = path.join(coversDir, fileName)
+        const buffer = Buffer.from(fileData.data)
+        fs.writeFileSync(filePath, buffer)
+        // 返回相对路径
+        return `./covers/${fileName}`
+      } catch (error) {
+        console.error('Error uploading cover:', error)
+        return false
+      }
+    }
+  )
+
+  // 读取图片文件并返回 base64
+  ipcMain.handle(
+    'read-image-base64',
+    async (_, novelPath: string, relativePath: string): Promise<string | false> => {
+      try {
+        // 处理相对路径
+        let fullPath: string
+        if (relativePath.startsWith('./')) {
+          fullPath = path.join(novelPath, relativePath.substring(2))
+        } else {
+          fullPath = path.join(novelPath, relativePath)
+        }
+
+        if (!fs.existsSync(fullPath)) {
+          console.error('Image file not found:', fullPath)
+          return false
+        }
+
+        const buffer = fs.readFileSync(fullPath)
+        const ext = path.extname(fullPath).substring(1).toLowerCase()
+        const mimeType = ext === 'jpg' || ext === 'jpeg' ? 'image/jpeg' : `image/${ext}`
+        const base64 = buffer.toString('base64')
+        return `data:${mimeType};base64,${base64}`
+      } catch (error) {
+        console.error('Error reading image:', error)
+        return false
+      }
+    }
+  )
 }
