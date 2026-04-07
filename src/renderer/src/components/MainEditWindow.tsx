@@ -1,55 +1,77 @@
 import React, { JSX, useEffect, useState, useCallback, useRef } from 'react'
-import { Tabs, TabsProps, TreeDataNode, message, Empty } from 'antd'
+import { Tabs, TabsProps, TreeDataNode, message, Empty, Modal } from 'antd'
 import { Editor } from './Editor'
 import { NovelEditor } from './NovelEditor'
-import { ChapterPanel } from './ChapterPanel'
 import { NovelSettings } from './NovelSettings'
+import { RoleEditor } from './RoleEditor'
+import { RoleSettings } from './RoleSettings'
 import { useCore } from '../providers/CoreProvider'
 import { TabTitleComponent } from './TabTitleComponent'
 import { ChapterInfo, ChapterFile, getFlatChapterList, findChapterIndexById } from '../types/novel'
-import { BookOutlined, CloseOutlined, ReadOutlined } from '@ant-design/icons'
-import { Button, Tooltip, Tabs as AntTabs } from 'antd'
+import { Role, RoleFile, createDefaultRoleFile } from '../types/role'
+import {
+  BookOutlined,
+  CloseOutlined,
+  TeamOutlined,
+  FileTextOutlined
+} from '@ant-design/icons'
+import { Button } from 'antd'
 
-type TargetKey = React.MouseEvent | React.KeyboardEvent | string
+// Tab 类型
+export type TabType = 'novel' | 'role' | 'chapter' | 'file'
 
-// 小说编辑状态
-interface NovelEditingState {
-  novelPath: string
-  chapterFilePath: string
-  currentChapterIndex: number
-  loadedChapterIds: string[]
-}
-
-// 加载的章节内容
-interface LoadedChapterContent {
-  id: string
-  content: string
-  file: string
+// 统一的 Tab 项
+export interface EditTab {
+  key: string
+  type: TabType
+  title: string
+  novelPath?: string
+  rolePath?: string
+  roleFilePath?: string
+  chapterId?: string
+  chapterFile?: string
+  filePath?: string
+  chapterData?: ChapterFile
+  roleData?: RoleFile
+  chapterInfo?: ChapterInfo
+  role?: Role
 }
 
 export const MainEditWindow = (): JSX.Element => {
   const { core } = useCore()
 
-  const [activeKey, setActiveKey] = useState<string>()
-  const [panes, setPanes] = useState<TabsProps['items']>([])
+  // 所有打开的 Tab
+  const [tabs, setTabs] = useState<EditTab[]>([])
+  const [activeTabKey, setActiveTabKey] = useState<string>()
 
-  // 小说编辑状态
-  const [novelState, setNovelState] = useState<NovelEditingState | null>(null)
-  const [showChapterPanel, setShowChapterPanel] = useState(false)
-  const [showNovelSettings, setShowNovelSettings] = useState(false)
-  const [novelSettingsPath, setNovelSettingsPath] = useState('')
+  // 当前打开的小说数据
   const [chapterData, setChapterData] = useState<ChapterFile | null>(null)
 
-  // 已加载的章节内容（滑动窗口）
-  const [loadedContents, setLoadedContents] = useState<Map<string, LoadedChapterContent>>(new Map())
+  // 当前打开的角色数据
+  const [roleData, setRoleData] = useState<RoleFile | null>(null)
 
-  // 章节数据引用（用于回调中获取最新数据）
+  // 已加载的章节内容（滑动窗口）
+  const [loadedContents, setLoadedContents] = useState<Map<string, string>>(new Map())
+
+  // 设置弹窗状态
+  const [showNovelSettings, setShowNovelSettings] = useState(false)
+  const [novelSettingsPath, setNovelSettingsPath] = useState('')
+  const [showRoleSettings, setShowRoleSettings] = useState(false)
+  const [roleSettingsPath, setRoleSettingsPath] = useState('')
+
+  // 章节数据引用
   const chapterDataRef = useRef<ChapterFile | null>(null)
   useEffect(() => {
     chapterDataRef.current = chapterData
   }, [chapterData])
 
-  // region 文件处理
+  // 角色数据引用
+  const roleDataRef = useRef<RoleFile | null>(null)
+  useEffect(() => {
+    roleDataRef.current = roleData
+  }, [roleData])
+
+  // region 文件操作
   async function handleReadFile(filePath: string): Promise<string> {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
@@ -61,24 +83,9 @@ export const MainEditWindow = (): JSX.Element => {
     // @ts-ignore
     await window.api.saveFile(filePath, fileContent)
   }
-
-  function handleUpdate(filename: string, key: string, _: string, updated: boolean): void {
-    setPanes((prevState) => {
-      const newEditorList = prevState?.map((item) => {
-        if (item.key === key) {
-          return { ...item, label: <TabTitleComponent title={filename} update={updated} /> }
-        }
-        return item
-      })
-      return newEditorList ?? []
-    })
-  }
-
   // endregion
 
   // region 滑动窗口管理
-
-  // 计算需要加载的章节范围（当前 ±2）
   const calculateWindowRange = (totalChapters: number, currentIndex: number): number[] => {
     const range: number[] = []
     for (let i = currentIndex - 2; i <= currentIndex + 2; i++) {
@@ -89,35 +96,27 @@ export const MainEditWindow = (): JSX.Element => {
     return range
   }
 
-  // 加载指定索引的章节内容
-  const loadChapterContent = useCallback(async (novelPath: string, chapterInfo: ChapterInfo): Promise<LoadedChapterContent | null> => {
+  const loadChapterContent = useCallback(async (novelPath: string, chapterInfo: ChapterInfo): Promise<string | null> => {
     try {
       const filePath = `${novelPath}/${chapterInfo.file}`
       const content = await handleReadFile(filePath)
-      return {
-        id: chapterInfo.id,
-        content,
-        file: chapterInfo.file
-      }
+      return content
     } catch (error) {
       console.error('加载章节内容失败:', error)
       return null
     }
   }, [])
 
-  // 更新滑动窗口
   const updateSlidingWindow = useCallback(async (novelPath: string, chapterList: ChapterInfo[], currentIndex: number) => {
     const neededIndices = calculateWindowRange(chapterList.length, currentIndex)
-    const neededIds = neededIndices.map(i => chapterList[i].id)
 
-    // 找出需要加载和需要卸载的章节
     setLoadedContents(prev => {
       const newMap = new Map(prev)
       const currentIds = new Set(newMap.keys())
 
       // 卸载不在窗口内的章节
       for (const id of currentIds) {
-        if (!neededIds.includes(id)) {
+        if (!neededIndices.some(i => chapterList[i]?.id === id)) {
           newMap.delete(id)
         }
       }
@@ -128,24 +127,21 @@ export const MainEditWindow = (): JSX.Element => {
     // 加载新章节
     for (const idx of neededIndices) {
       const chapterInfo = chapterList[idx]
-      if (!loadedContents.has(chapterInfo.id)) {
-        const loaded = await loadChapterContent(novelPath, chapterInfo)
-        if (loaded) {
+      if (chapterInfo && !loadedContents.has(chapterInfo.id)) {
+        const content = await loadChapterContent(novelPath, chapterInfo)
+        if (content) {
           setLoadedContents(prev => {
             const newMap = new Map(prev)
-            newMap.set(loaded.id, loaded)
+            newMap.set(chapterInfo.id, content)
             return newMap
           })
         }
       }
     }
   }, [loadChapterContent, loadedContents])
-
   // endregion
 
-  // region 小说处理
-
-  // 保存当前章节到 .chapter 文件
+  // region 小说操作
   const saveCurrentChapterId = useCallback(async (chapterFilePath: string, chapterId: string) => {
     try {
       const content = await handleReadFile(chapterFilePath)
@@ -161,9 +157,9 @@ export const MainEditWindow = (): JSX.Element => {
     }
   }, [])
 
-  // 打开小说
-  const handleOpenNovel = useCallback(async (folderPath: string): Promise<void> => {
+  const openNovel = useCallback(async (folderPath: string): Promise<void> => {
     try {
+      // 检查是否为章节文件夹
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       const result = await window.api.checkChapterFolder(folderPath)
@@ -172,31 +168,24 @@ export const MainEditWindow = (): JSX.Element => {
         return
       }
 
+      // 检查是否已打开
+      const existingTab = tabs.find(t => t.type === 'novel' && t.novelPath === folderPath)
+      if (existingTab) {
+        setActiveTabKey(existingTab.key)
+        return
+      }
+
       // 读取 .chapter 文件
       const content = await handleReadFile(result.chapterFilePath)
       const data: ChapterFile = JSON.parse(content)
 
-      // 确保有 volumes 字段
       if (!data.volumes) {
         data.volumes = []
       }
 
-      const allChapters = getFlatChapterList(data)
+      setChapterData(data)
 
-      if (allChapters.length === 0) {
-        message.warning('小说暂无章节，请先添加章节')
-        setNovelState({
-          novelPath: folderPath,
-          chapterFilePath: result.chapterFilePath,
-          currentChapterIndex: -1,
-          loadedChapterIds: []
-        })
-        setChapterData(data)
-        setShowChapterPanel(true)
-        return
-      }
-
-      // 确定要打开的章节（优先使用上次退出的章节）
+      // 确定要打开的章节
       let targetIndex = 0
       if (data.currentChapterId) {
         const found = findChapterIndexById(data, data.currentChapterId)
@@ -205,76 +194,117 @@ export const MainEditWindow = (): JSX.Element => {
         }
       }
 
-      setChapterData(data)
+      const allChapters = getFlatChapterList(data)
+
+      if (allChapters.length === 0) {
+        // 小说没有章节，只创建小说 tab
+        const newTab: EditTab = {
+          key: `novel-${Date.now()}`,
+          type: 'novel',
+          title: data.name,
+          novelPath: folderPath,
+          chapterFilePath: result.chapterFilePath,
+          chapterData: data
+        }
+        setTabs(prev => [...prev, newTab])
+        setActiveTabKey(newTab.key)
+        return
+      }
 
       // 预加载滑动窗口内的章节
       const neededIndices = calculateWindowRange(allChapters.length, targetIndex)
-      const newLoadedContents = new Map<string, LoadedChapterContent>()
+      const newLoadedContents = new Map<string, string>()
 
       for (const idx of neededIndices) {
         const chapterInfo = allChapters[idx]
-        const loaded = await loadChapterContent(folderPath, chapterInfo)
-        if (loaded) {
-          newLoadedContents.set(loaded.id, loaded)
+        const content = await loadChapterContent(folderPath, chapterInfo)
+        if (content) {
+          newLoadedContents.set(chapterInfo.id, content)
         }
       }
 
       setLoadedContents(newLoadedContents)
 
-      const targetChapter = allChapters[targetIndex]
-
-      setNovelState({
+      // 创建小说 Tab
+      const novelTabKey = `novel-${folderPath}`
+      const novelTab: EditTab = {
+        key: novelTabKey,
+        type: 'novel',
+        title: data.name,
         novelPath: folderPath,
         chapterFilePath: result.chapterFilePath,
-        currentChapterIndex: targetIndex,
-        loadedChapterIds: neededIndices.map(i => allChapters[i].id)
-      })
+        chapterData: data
+      }
 
-      setActiveKey(`novel-${targetChapter.id}`)
-      setShowChapterPanel(true)
+      // 创建第一个章节 Tab
+      const targetChapter = allChapters[targetIndex]
+      const chapterTab: EditTab = {
+        key: `chapter-${targetChapter.id}`,
+        type: 'chapter',
+        title: targetChapter.title,
+        novelPath: folderPath,
+        chapterId: targetChapter.id,
+        chapterFile: targetChapter.file,
+        chapterInfo: targetChapter
+      }
+
+      setTabs(prev => [...prev, novelTab, chapterTab])
+      setActiveTabKey(chapterTab.key)
+
+      // 保存当前章节
+      saveCurrentChapterId(result.chapterFilePath, targetChapter.id)
     } catch (error) {
       message.error('打开小说失败')
       console.error(error)
     }
-  }, [loadChapterContent])
+  }, [tabs, loadChapterContent, saveCurrentChapterId])
 
-  // 选择章节
-  const handleSelectChapter = useCallback((index: number, chapterInfo: ChapterInfo, volumeIndex?: number): void => {
-    if (!novelState || !chapterDataRef.current) return
+  const selectChapter = useCallback((chapterInfo: ChapterInfo, novelPath: string, chapterFilePath: string) => {
+    // 检查是否已打开该章节
+    const existingTab = tabs.find(t => t.type === 'chapter' && t.chapterId === chapterInfo.id)
+    if (existingTab) {
+      setActiveTabKey(existingTab.key)
+      return
+    }
 
-    const allChapters = getFlatChapterList(chapterDataRef.current)
+    const chapterTab: EditTab = {
+      key: `chapter-${chapterInfo.id}`,
+      type: 'chapter',
+      title: chapterInfo.title,
+      novelPath: novelPath,
+      chapterId: chapterInfo.id,
+      chapterFile: chapterInfo.file,
+      chapterInfo: chapterInfo
+    }
 
-    setNovelState((prev) =>
-      prev ? { ...prev, currentChapterIndex: index } : prev
-    )
-    setActiveKey(`novel-${chapterInfo.id}`)
+    setTabs(prev => [...prev, chapterTab])
+    setActiveTabKey(chapterTab.key)
 
     // 更新滑动窗口
-    updateSlidingWindow(novelState.novelPath, allChapters, index)
-
-    // 保存当前章节到 .chapter 文件
-    saveCurrentChapterId(novelState.chapterFilePath, chapterInfo.id)
-  }, [novelState, updateSlidingWindow, saveCurrentChapterId])
-
-  // 保存章节内容
-  const handleSaveChapter = useCallback(async (chapterId: string, content: string): Promise<boolean> => {
-    if (!novelState || !chapterDataRef.current) return false
-
-    try {
+    if (chapterDataRef.current) {
       const allChapters = getFlatChapterList(chapterDataRef.current)
-      const chapterInfo = allChapters.find(c => c.id === chapterId)
-      if (!chapterInfo) return false
+      const currentIndex = allChapters.findIndex(c => c.id === chapterInfo.id)
+      updateSlidingWindow(novelPath, allChapters, currentIndex)
+    }
 
-      const filePath = `${novelState.novelPath}/${chapterInfo.file}`
+    // 保存当前章节
+    saveCurrentChapterId(chapterFilePath, chapterInfo.id)
+  }, [tabs, updateSlidingWindow, saveCurrentChapterId])
+
+  const saveChapter = useCallback(async (chapterId: string, content: string): Promise<boolean> => {
+    try {
+      const chapterTab = tabs.find(t => t.chapterId === chapterId)
+      if (!chapterTab || !chapterTab.novelPath || !chapterTab.chapterFile) {
+        return false
+      }
+
+      const filePath = `${chapterTab.novelPath}/${chapterTab.chapterFile}`
       await handleSaveFile(filePath, content)
 
       // 更新本地缓存
       setLoadedContents(prev => {
         const newMap = new Map(prev)
-        const existing = newMap.get(chapterId)
-        if (existing) {
-          newMap.set(chapterId, { ...existing, content })
-        }
+        newMap.set(chapterId, content)
         return newMap
       })
 
@@ -282,220 +312,464 @@ export const MainEditWindow = (): JSX.Element => {
     } catch {
       return false
     }
-  }, [novelState])
-
-  // 关闭小说
-  const handleCloseNovel = useCallback((): void => {
-    setNovelState(null)
-    setShowChapterPanel(false)
-    setActiveKey(undefined)
-    setChapterData(null)
-    setLoadedContents(new Map())
-  }, [])
-
+  }, [tabs])
   // endregion
 
-  // region 文件处理
-  const handleOpenFile = async (fileNode: TreeDataNode): Promise<void> => {
-    handleAddFilePane(fileNode)
+  // region 角色操作
+  const finishOpenRole = (data: RoleFile, actualFilePath: string, roleName: string) => {
+    setRoleData(data)
+
+    const roleTab: EditTab = {
+      key: `role-${actualFilePath}`,
+      type: 'role',
+      title: roleName,
+      rolePath: actualFilePath.replace(/\.role$/, ''),
+      roleFilePath: actualFilePath,
+      roleData: data
+    }
+
+    // 检查是否已打开
+    const existingTab = tabs.find(t => t.type === 'role' && t.roleFilePath === actualFilePath)
+    if (existingTab) {
+      setActiveTabKey(existingTab.key)
+      return
+    }
+
+    setTabs(prev => [...prev, roleTab])
+    setActiveTabKey(roleTab.key)
   }
 
-  const handleAddFilePane = (fileNode: TreeDataNode): void => {
-    const filename = typeof fileNode.title === 'string' ? fileNode.title : ''
-    const filepath =
-      typeof fileNode.key === 'string' ? fileNode.key : fileNode.key ? fileNode.key.toString() : ''
+  const openRole = useCallback(async (roleFilePath: string): Promise<void> => {
+    try {
+      // 检查是否已打开
+      const existingTab = tabs.find(t => t.type === 'role' && t.roleFilePath === roleFilePath)
+      if (existingTab) {
+        setActiveTabKey(existingTab.key)
+        return
+      }
 
-    const pane = panes?.find((item) => item.key === filepath)
-    if (pane) {
-      doChangeActiveKey(filepath)
+      let content: string
+      let actualFilePath = roleFilePath
+
+      const fileName = actualFilePath.split('/').pop() || '角色库'
+      const roleName = fileName.replace(/\.role$/, '')
+
+      try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        content = await window.api.readFile(actualFilePath)
+      } catch {
+        const newRoleFile = createDefaultRoleFile(roleName)
+        content = JSON.stringify(newRoleFile, null, 2)
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        await window.api.saveFile(actualFilePath, content)
+      }
+
+      let data: RoleFile
+      const trimmedContent = content.trim()
+
+      if (!trimmedContent) {
+        Modal.confirm({
+          title: '角色文件为空',
+          content: (
+            <div>
+              <p>角色文件 "{fileName}" 为空。</p>
+              <p className='mt-2'>是否初始化为新的角色文件？</p>
+            </div>
+          ),
+          okText: '初始化',
+          cancelText: '取消',
+          onOk: async () => {
+            const newRoleFile = createDefaultRoleFile(roleName)
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            await window.api.saveFile(actualFilePath, JSON.stringify(newRoleFile, null, 2))
+            finishOpenRole(newRoleFile, actualFilePath, roleName)
+          }
+        })
+        return
+      }
+
+      try {
+        data = JSON.parse(trimmedContent)
+      } catch {
+        Modal.confirm({
+          title: '角色文件 JSON 格式无效',
+          content: (
+            <div>
+              <p>角色文件 "{fileName}" 的 JSON 格式无效，无法解析。</p>
+              <p className='mt-2 text-orange-600'>建议：</p>
+              <ul className='list-disc list-inside mt-1 text-sm text-gray-600'>
+                <li>使用文本编辑器打开文件进行修复</li>
+                <li>检查是否有语法错误</li>
+                <li>可在社区寻求帮助</li>
+              </ul>
+              <p className='mt-3 text-red-600'>警告：如果选择"重新初始化"，原文件内容将被覆盖！</p>
+            </div>
+          ),
+          okText: '重新初始化（谨慎）',
+          okButtonProps: { danger: true },
+          cancelText: '取消，不打开',
+          onOk: async () => {
+            const newRoleFile = createDefaultRoleFile(roleName)
+            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+            // @ts-ignore
+            await window.api.saveFile(actualFilePath, JSON.stringify(newRoleFile, null, 2))
+            finishOpenRole(newRoleFile, actualFilePath, roleName)
+          }
+        })
+        return
+      }
+
+      // 确保必要字段存在
+      if (!data.name) data.name = roleName
+      if (!data.description) data.description = ''
+      if (!data.attributes) data.attributes = ['身高:cm', '体重:kg', '血型:', '星座:', '民族:', '籍贯:', '职业:', '爱好:']
+      if (!data.roles) data.roles = []
+      if (!data.currentRoleId) data.currentRoleId = undefined
+
+      finishOpenRole(data, actualFilePath, roleName)
+    } catch (error) {
+      message.error('打开角色文件失败')
+      console.error(error)
+    }
+  }, [tabs])
+
+  const selectRole = useCallback((role: Role, roleFilePath: string, roleData: RoleFile) => {
+    const tabKey = `role-${roleFilePath}`
+    const tab = tabs.find(t => t.key === tabKey)
+    if (tab) {
+      // 更新当前选中的角色
+      const updatedData = { ...roleData, currentRoleId: role.id }
+      setTabs(prev => prev.map(t =>
+        t.key === tabKey ? { ...t, roleData: updatedData, role } : t
+      ))
+      setRoleData(updatedData)
+    }
+  }, [tabs])
+
+  const saveRole = useCallback(async (role: Role): Promise<boolean> => {
+    const roleTab = tabs.find(t => t.type === 'role' && t.roleFilePath === t.roleFilePath)
+    if (!roleTab || !roleDataRef.current) return false
+
+    try {
+      const updatedData = {
+        ...roleDataRef.current,
+        roles: roleDataRef.current.roles.map(r => r.id === role.id ? role : r)
+      }
+
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      const success = await window.api.updateChapterFile(
+        roleTab.roleFilePath!,
+        JSON.stringify(updatedData, null, 2)
+      )
+
+      if (success) {
+        setRoleData(updatedData)
+        setTabs(prev => prev.map(t =>
+          t.key === roleTab.key ? { ...t, roleData: updatedData } : t
+        ))
+      }
+      return success
+    } catch (error) {
+      console.error('保存角色失败:', error)
+      return false
+    }
+  }, [tabs])
+
+  const updateRoleFile = useCallback(async (updatedData: RoleFile): Promise<boolean> => {
+    const roleTab = tabs.find(t => t.type === 'role' && t.roleFilePath === t.roleFilePath)
+    if (!roleTab) return false
+
+    try {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      const success = await window.api.updateChapterFile(
+        roleTab.roleFilePath!,
+        JSON.stringify(updatedData, null, 2)
+      )
+
+      if (success) {
+        setRoleData(updatedData)
+        setTabs(prev => prev.map(t =>
+          t.key === roleTab.key ? { ...t, roleData: updatedData } : t
+        ))
+      }
+      return success
+    } catch (error) {
+      console.error('保存角色设置失败:', error)
+      return false
+    }
+  }, [tabs])
+  // endregion
+
+  // region 文件操作
+  const openFile = useCallback((fileNode: TreeDataNode) => {
+    const filename = typeof fileNode.title === 'string' ? fileNode.title : ''
+    const filepath = typeof fileNode.key === 'string' ? fileNode.key : ''
+
+    // 检查是否已打开
+    const existingTab = tabs.find(t => t.filePath === filepath)
+    if (existingTab) {
+      setActiveTabKey(existingTab.key)
       return
     }
 
     if (fileNode.isLeaf && filename.endsWith('.md')) {
-      setPanes((prevState) => {
-        const newKey = filepath
-        const $panes = prevState ?? []
-        const newPanes = $panes.concat([
-          {
-            key: newKey,
-            label: <TabTitleComponent title={filename} update={false} />,
-            children: (
-              <Editor
-                currentKey={newKey}
-                filename={filename}
-                filepath={filepath}
-                onReadFile={handleReadFile}
-                onSaveFile={handleSaveFile}
-                onUpdate={handleUpdate}
-              />
-            )
-          }
-        ])
-        doChangeActiveKey(newKey)
-        return newPanes
-      })
+      const newTab: EditTab = {
+        key: `file-${filepath}`,
+        type: 'file',
+        title: filename,
+        filePath: filepath
+      }
+
+      setTabs(prev => [...prev, newTab])
+      setActiveTabKey(newTab.key)
     }
-  }
+  }, [tabs])
+  // endregion
 
-  const handleEditorChange = ($activeKey: string): void => {
-    doChangeActiveKey($activeKey)
-  }
+  // region Tab 关闭
+  const closeTab = useCallback((targetKey: string) => {
+    setTabs(prev => {
+      const newTabs = prev.filter(t => t.key !== targetKey)
+      if (activeTabKey === targetKey && newTabs.length > 0) {
+        setActiveTabKey(newTabs[newTabs.length - 1].key)
+      } else if (newTabs.length === 0) {
+        setActiveTabKey(undefined)
+      }
+      return newTabs
+    })
+  }, [activeTabKey])
 
-  function doChangeActiveKey($activeKey): void {
-    setActiveKey(() => $activeKey)
-    core.bus.emit('editor-activate-key:change', $activeKey)
-  }
-
-  const handleEditorEdit = (targetKey: TargetKey, action: 'add' | 'remove'): void => {
+  const onTabEdit: TabsProps['onEdit'] = useCallback((targetKey, action) => {
     if (action === 'remove') {
-      // 如果关闭的是小说标签，询问是否关闭整个小说
-      if (typeof targetKey === 'string' && targetKey.startsWith('novel-')) {
-        // 保存当前章节
-        if (novelState && chapterData) {
-          const allChapters = getFlatChapterList(chapterData)
-          const currentChapter = allChapters[novelState.currentChapterIndex]
-          if (currentChapter) {
-            saveCurrentChapterId(novelState.chapterFilePath, currentChapter.id)
-          }
-        }
-        handleCloseNovel()
-        return
-      }
-
-      const tabs = panes?.filter((item) => item.key !== targetKey) ?? []
-      setPanes(tabs)
-      if (tabs.length > 0) {
-        handleEditorChange(tabs[0].key)
-      }
+      closeTab(targetKey as string)
     }
-  }
+  }, [closeTab])
+  // endregion
 
-  // 监听打开小说事件
+  // region 事件监听
   useEffect(() => {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
-    core.bus.on('explorer:open-novel', handleOpenNovel)
+    core.bus.on('explorer:open-novel', openNovel)
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    core.bus.on('explorer:open-role', openRole)
+    core.bus.on('explorer:file:click', openFile)
 
-    return (): void => {
+    return () => {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
-      core.bus.off('explorer:open-novel', handleOpenNovel)
+      core.bus.off('explorer:open-novel', openNovel)
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      core.bus.off('explorer:open-role', openRole)
+      core.bus.off('explorer:file:click', openFile)
     }
-  }, [handleOpenNovel])
+  }, [openNovel, openRole, openFile])
+  // endregion
 
-  // 监听文件点击事件
-  useEffect(() => {
-    core.bus.on('explorer:file:click', handleOpenFile)
+  // 获取当前活动 Tab
+  const activeTab = tabs.find(t => t.key === activeTabKey)
 
-    return (): void => {
-      core.bus.off('explorer:file:click', handleOpenFile)
+  // 渲染 Tab 内容
+  const renderTabContent = (tab: EditTab): JSX.Element => {
+    switch (tab.type) {
+      case 'novel':
+        return (
+          <div className='h-full flex flex-col'>
+            <div className='p-4 bg-cyan-50 border-b border-cyan-100'>
+              <h2 className='text-lg font-medium text-cyan-700'>{tab.chapterData?.name}</h2>
+              {tab.chapterData?.description && (
+                <p className='text-sm text-gray-600 mt-1'>{tab.chapterData.description}</p>
+              )}
+              <div className='mt-2 flex gap-2'>
+                <Button size='small' onClick={() => {
+                  setNovelSettingsPath(tab.chapterFilePath!)
+                  setShowNovelSettings(true)
+                }}>
+                  小说设置
+                </Button>
+              </div>
+            </div>
+            <div className='flex-1 overflow-auto p-4'>
+              {tab.chapterData?.volumes && tab.chapterData.volumes.length > 0 ? (
+                tab.chapterData.volumes.map((volume, vIdx) => (
+                  <div key={vIdx} className='mb-4'>
+                    <h3 className='font-medium text-gray-700 mb-2'>{volume.name}</h3>
+                    <ul className='space-y-1'>
+                      {volume.chapters.map((chapter, cIdx) => (
+                        <li key={cIdx}>
+                          <Button
+                            type='link'
+                            size='small'
+                            onClick={() => selectChapter(chapter, tab.novelPath!, tab.chapterFilePath!)}
+                          >
+                            {chapter.title}
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                ))
+              ) : (
+                <Empty description='暂无章节，请右键小说文件夹添加章节' />
+              )}
+            </div>
+          </div>
+        )
+
+      case 'chapter':
+        return (
+          <NovelEditor
+            novelPath={tab.novelPath!}
+            chapterInfo={tab.chapterInfo!}
+            initialContent={loadedContents.get(tab.chapterId!) || ''}
+            onSave={saveChapter}
+            onContentChange={() => {}}
+          />
+        )
+
+      case 'role':
+        const currentRole = tab.roleData?.roles.find(r => r.id === tab.roleData?.currentRoleId)
+        return (
+          <div className='h-full flex flex-col'>
+            <div className='p-4 bg-purple-50 border-b border-purple-100'>
+              <h2 className='text-lg font-medium text-purple-700'>{tab.roleData?.name}</h2>
+              {tab.roleData?.description && (
+                <p className='text-sm text-gray-600 mt-1'>{tab.roleData.description}</p>
+              )}
+              <div className='mt-2 flex gap-2'>
+                <Button size='small' onClick={() => {
+                  setRoleSettingsPath(tab.roleFilePath!)
+                  setShowRoleSettings(true)
+                }}>
+                  角色设置
+                </Button>
+                <Button size='small' onClick={() => {
+                  // 添加新角色
+                  if (tab.roleData) {
+                    const newRole: Role = {
+                      id: `role_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+                      code: '',
+                      name: '新角色',
+                      gender: '',
+                      birthday: '',
+                      avatar: '',
+                      attributes: [],
+                      images: [],
+                      timeline: []
+                    }
+                    const updatedData = {
+                      ...tab.roleData,
+                      roles: [...tab.roleData.roles, newRole],
+                      currentRoleId: newRole.id
+                    }
+                    updateRoleFile(updatedData)
+                  }
+                }}>
+                  添加角色
+                </Button>
+              </div>
+            </div>
+            {/* 角色列表 */}
+            {tab.roleData?.roles && tab.roleData.roles.length > 0 && (
+              <div className='p-4 border-b border-gray-200'>
+                <div className='flex flex-wrap gap-2'>
+                  {tab.roleData.roles.map(role => (
+                    <Button
+                      key={role.id}
+                      type={role.id === tab.roleData?.currentRoleId ? 'primary' : 'default'}
+                      size='small'
+                      onClick={() => selectRole(role, tab.roleFilePath!, tab.roleData!)}
+                    >
+                      {role.name}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {/* 角色编辑器 */}
+            <div className='flex-1 overflow-auto'>
+              {currentRole ? (
+                <RoleEditor
+                  role={currentRole}
+                  roleFile={tab.roleData!}
+                  rolePath={tab.rolePath || ''}
+                  onSave={saveRole}
+                  onUpdateRoleFile={updateRoleFile}
+                />
+              ) : (
+                <Empty description='请添加或选择一个角色' />
+              )}
+            </div>
+          </div>
+        )
+
+      case 'file':
+        return (
+          <Editor
+            currentKey={tab.filePath!}
+            filename={tab.title}
+            filepath={tab.filePath!}
+            onReadFile={handleReadFile}
+            onSaveFile={handleSaveFile}
+            onUpdate={(filename, key, _, updated) => {
+              setTabs(prev => prev.map(t =>
+                t.key === key ? { ...t, title: filename } : t
+              ))
+            }}
+          />
+        )
+
+      default:
+        return <Empty description='未知内容' />
     }
-  }, [])
+  }
 
-  // 获取章节信息
-  const allChapters = chapterData ? getFlatChapterList(chapterData) : []
-  const currentChapter = novelState && novelState.currentChapterIndex >= 0 ? allChapters[novelState.currentChapterIndex] : null
-  const currentContent = currentChapter ? loadedContents.get(currentChapter.id) : null
-
-  // 获取标签页中的章节（最多5个）
-  const tabChapters = novelState ? novelState.loadedChapterIds.map(id => allChapters.find(c => c.id === id)).filter(Boolean) as ChapterInfo[] : []
+  // 获取 Tab 图标
+  const getTabIcon = (type: TabType) => {
+    switch (type) {
+      case 'novel': return <BookOutlined />
+      case 'chapter': return <BookOutlined className='text-cyan-500' />
+      case 'role': return <TeamOutlined />
+      case 'file': return <FileTextOutlined />
+      default: return <FileTextOutlined />
+    }
+  }
 
   return (
     <div className='h-full w-full flex'>
-      {/* 章节面板 */}
-      {showChapterPanel && novelState && chapterData && (
-        <div className='w-64 border-r border-gray-200'>
-          <ChapterPanel
-            novelPath={novelState.novelPath}
-            chapterFilePath={novelState.chapterFilePath}
-            currentChapterIndex={novelState.currentChapterIndex}
-            onSelectChapter={handleSelectChapter}
-            onClose={handleCloseNovel}
-          />
-        </div>
-      )}
-
       {/* 主编辑区 */}
       <div className='flex-1 flex flex-col'>
-        {/* 小说标签 */}
-        {novelState && currentChapter && (
-          <div className='flex items-center px-4 py-2 bg-cyan-50 border-b border-cyan-100'>
-            <BookOutlined className='text-cyan-500 mr-2' />
-            <span className='font-medium text-cyan-700'>
-              {chapterData?.name} - {currentChapter.title}
-            </span>
-            <Tooltip title='关闭小说'>
-              <Button
-                type='text'
-                size='small'
-                icon={<CloseOutlined />}
-                className='ml-auto'
-                onClick={handleCloseNovel}
-              />
-            </Tooltip>
+        {tabs.length > 0 ? (
+          <Tabs
+            className='h-full'
+            activeKey={activeTabKey}
+            onChange={setActiveTabKey}
+            onEdit={onTabEdit}
+            type='editable-card'
+            hideAdd={true}
+            items={tabs.map(tab => ({
+              key: tab.key,
+              label: (
+                <span>
+                  <span className='mr-1'>{getTabIcon(tab.type)}</span>
+                  {tab.title}
+                </span>
+              ),
+              children: renderTabContent(tab)
+            }))}
+          />
+        ) : (
+          <div className='h-full flex items-center justify-center text-gray-400'>
+            <Empty description='从左侧资源管理器打开文件开始编辑' />
           </div>
         )}
-
-        {/* 标签页和编辑器 */}
-        <div className='flex-1 overflow-hidden'>
-          {novelState && tabChapters.length > 0 ? (
-            <Tabs
-              className='h-full'
-              activeKey={activeKey}
-              type='editable-card'
-              hideAdd={true}
-              onChange={handleEditorChange}
-              onEdit={(targetKey, action) => {
-                // 小说章节标签不允许删除
-                if (action === 'remove' && typeof targetKey === 'string' && targetKey.startsWith('novel-')) {
-                  // 切换到该标签即可，不关闭
-                  handleEditorChange(targetKey)
-                }
-              }}
-              items={tabChapters.map(chapter => ({
-                key: `novel-${chapter.id}`,
-                label: (
-                  <span className={chapter.id === currentChapter?.id ? 'text-cyan-600 font-medium' : ''}>
-                    {chapter.title}
-                  </span>
-                ),
-                children: (
-                  <NovelEditor
-                    novelPath={novelState.novelPath}
-                    chapterInfo={chapter}
-                    initialContent={loadedContents.get(chapter.id)?.content || ''}
-                    onSave={(content) => handleSaveChapter(chapter.id, content)}
-                    onContentChange={() => {}}
-                  />
-                )
-              }))}
-            />
-          ) : (
-            novelState ? (
-              <div className='h-full flex items-center justify-center bg-gray-50'>
-                <Empty
-                  image={<ReadOutlined style={{ fontSize: 64, color: '#ccc' }} />}
-                  description={
-                    <span className='text-gray-500'>
-                      暂无加载的章节<br />
-                      <span className='text-sm'>从左侧面板选择一个章节打开</span>
-                    </span>
-                  }
-                />
-              </div>
-            ) : (
-              <Tabs
-                className={'h-full ants-tabs-content-full'}
-                activeKey={activeKey}
-                items={panes}
-                type={'editable-card'}
-                hideAdd={true}
-                onChange={handleEditorChange}
-                onEdit={handleEditorEdit}
-              />
-            )
-          )}
-        </div>
       </div>
 
       {/* 小说设置弹窗 */}
@@ -516,6 +790,14 @@ export const MainEditWindow = (): JSX.Element => {
             return false
           }
         }}
+      />
+
+      {/* 角色设置弹窗 */}
+      <RoleSettings
+        open={showRoleSettings}
+        roleFilePath={roleSettingsPath}
+        onClose={() => setShowRoleSettings(false)}
+        onSave={updateRoleFile}
       />
     </div>
   )

@@ -31,6 +31,46 @@ export const FILE_TYPES = {
 
 export type FileType = keyof typeof FILE_TYPES
 
+// 系统文件和文件夹列表（会被过滤不显示）
+const SYSTEM_FILES = new Set([
+  // macOS
+  '.DS_Store',
+  '.Spotlight-V100',
+  '.Trashes',
+  '.fseventsd',
+  '.TemporaryItems',
+  '.VolumeIcon.icns',
+  '.AppleDouble',
+  '.LSOverride',
+  '.com.apple.timemachine.donotpresent',
+  '.AppleDB',
+  '.AppleDesktop',
+  // Windows
+  'Thumbs.db',
+  'desktop.ini',
+  '$RECYCLE.BIN',
+  'System Volume Information',
+  '.ioby',
+  // Linux
+  '.Trash-1000',
+  '.Trash',
+  '.gvfs',
+  'lost+found',
+  // 其他常见
+  '.git',
+  '.svn',
+  '.hg',
+  '__pycache__',
+  'node_modules',
+  '.npm',
+  '.yarn'
+])
+
+// 检查是否为系统文件
+export function isSystemFile(name: string): boolean {
+  return SYSTEM_FILES.has(name)
+}
+
 // 获取文件类型
 export function getFileType(filename: string): FileType | 'folder' | 'other' {
   const ext = filename.split('.').pop()?.toLowerCase()
@@ -61,7 +101,7 @@ interface ContextMenuState {
 // 新建类型弹窗状态
 interface NewFileModalState {
   visible: boolean
-  type: 'file' | 'folder' | 'novel'
+  type: 'file' | 'folder' | 'novel' | 'role'
 }
 
 export interface ExplorerProps {
@@ -102,11 +142,21 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   const handleSelect: TreeProps['onSelect'] = (_, info) => {
     const node = info.node as ExplorerTreeNode
     if (info.selected) {
+      const nodeTitle = node.title as string
+
       // 检查是否为章节文件夹
       if (node.isChapterFolder || node.isNovel) {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         core.bus.emit('explorer:open-novel', node.key as string)
+        return
+      }
+      // 检查是否为 .role 文件（叶子节点且文件类型为 role）
+      if (node.isLeaf && getFileType(nodeTitle) === 'role') {
+        // 直接传递 .role 文件路径
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        core.bus.emit('explorer:open-role', node.key as string)
         return
       }
       if (node.isLeaf) {
@@ -134,7 +184,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   // 打开新建文件/文件夹弹窗
-  const openNewItemModal = (type: 'file' | 'folder' | 'novel'): void => {
+  const openNewItemModal = (type: 'file' | 'folder' | 'novel' | 'role'): void => {
     closeContextMenu()
     setNewFileModal({ visible: true, type })
     setNewFileName('')
@@ -164,6 +214,30 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           props.onOpenNovel?.(result)
         } else {
           message.error('小说已存在或创建失败')
+        }
+      } else if (newFileModal.type === 'role') {
+        // 创建新的 .role 文件
+        // 确保文件名以 .role 结尾
+        const fileName = name.endsWith('.role') ? name : `${name}.role`
+        const roleFileContent = JSON.stringify({
+          name: name.replace(/\.role$/, ''),
+          description: '',
+          attributes: ['身高:cm', '体重:kg', '血型:', '星座:', '民族:', '籍贯:', '职业:', '爱好:'],
+          roles: [],
+          currentRoleId: undefined
+        }, null, 2)
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const fileResult = await window.api.createFile(targetPath, fileName, roleFileContent)
+        if (fileResult) {
+          message.success('角色文件创建成功')
+          props.onRefresh?.()
+          // 自动打开新创建的角色
+          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+          // @ts-ignore
+          core.bus.emit('explorer:open-role', fileResult)
+        } else {
+          message.error('角色文件已存在或创建失败')
         }
       } else if (newFileModal.type === 'file') {
         // 添加扩展名
@@ -345,6 +419,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   const getMenuItems = () => {
     const isFolder = contextMenu.targetNode && !contextMenu.targetNode.isLeaf
     const isChapterFolder = contextMenu.targetNode?.isChapterFolder
+    const nodeTitle = contextMenu.targetNode?.title as string
+    const isRoleFile = nodeTitle?.endsWith('.role')
     const items: Array<{
       key: string
       icon: JSX.Element
@@ -358,7 +434,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       items.push(
         { key: 'newFile', icon: <FileTextOutlined />, title: '新建文件', onClick: () => openNewItemModal('file') },
         { key: 'newFolder', icon: <FolderOpenOutlined />, title: '新建文件夹', onClick: () => openNewItemModal('folder') },
-        { key: 'newNovel', icon: <BookOutlined />, title: '新建小说', onClick: () => openNewItemModal('novel') }
+        { key: 'newNovel', icon: <BookOutlined />, title: '新建小说', onClick: () => openNewItemModal('novel') },
+        { key: 'newRole', icon: <UserOutlined />, title: '新建角色文件', onClick: () => openNewItemModal('role') }
       )
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
     }
@@ -368,6 +445,18 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       items.push(
         { key: 'openNovel', icon: <BookOutlined />, title: '打开小说', onClick: () => props.onOpenNovel?.(contextMenu.targetNode!.key as string) },
         { key: 'novelSettings', icon: <FileTextOutlined />, title: '小说设置', onClick: handleOpenSettings }
+      )
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+    }
+
+    if (isRoleFile) {
+      // .role 文件
+      items.push(
+        { key: 'openRole', icon: <UserOutlined />, title: '打开角色', onClick: () => {
+          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+          // @ts-ignore
+          core.bus.emit('explorer:open-role', contextMenu.targetNode!.key as string)
+        }}
       )
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
     }
@@ -467,6 +556,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
             ? '新建文件'
             : newFileModal.type === 'novel'
             ? '新建小说'
+            : newFileModal.type === 'role'
+            ? '新建角色库'
             : '新建文件夹'
         }
         open={newFileModal.visible}
@@ -486,6 +577,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
                 ? '请输入文件名（默认 .role）'
                 : newFileModal.type === 'novel'
                 ? '请输入小说名称'
+                : newFileModal.type === 'role'
+                ? '请输入角色库名称'
                 : '请输入文件夹名称'
             }
             value={newFileName}
@@ -496,6 +589,11 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           {newFileModal.type === 'novel' && (
             <p className='mt-2 text-sm text-gray-500'>
               小说文件夹会包含 .chapter 文件用于记录章节信息
+            </p>
+          )}
+          {newFileModal.type === 'role' && (
+            <p className='mt-2 text-sm text-gray-500'>
+              角色库文件夹会包含 .role 文件用于记录角色信息
             </p>
           )}
         </div>

@@ -82,6 +82,46 @@ app.on('window-all-closed', () => {
 // In this file you can include the rest of your app"s specific main process
 // code. You can also put them in separate files and require them here.
 
+// 系统文件和文件夹列表（会被过滤不显示）
+const SYSTEM_FILES = new Set([
+  // macOS
+  '.DS_Store',
+  '.Spotlight-V100',
+  '.Trashes',
+  '.fseventsd',
+  '.TemporaryItems',
+  '.VolumeIcon.icns',
+  '.AppleDouble',
+  '.LSOverride',
+  '.com.apple.timemachine.donotpresent',
+  '.AppleDB',
+  '.AppleDesktop',
+  // Windows
+  'Thumbs.db',
+  'desktop.ini',
+  '$RECYCLE.BIN',
+  'System Volume Information',
+  '.ioby',
+  // Linux
+  '.Trash-1000',
+  '.Trash',
+  '.gvfs',
+  'lost+found',
+  // 其他常见
+  '.git',
+  '.svn',
+  '.hg',
+  '__pycache__',
+  'node_modules',
+  '.npm',
+  '.yarn'
+])
+
+// 检查是否为系统文件
+function isSystemFile(name: string): boolean {
+  return SYSTEM_FILES.has(name)
+}
+
 // region 遍历目录
 async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefined> {
   try {
@@ -102,15 +142,18 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
     // 读取目录中的所有文件和目录
     const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
 
+    // 过滤系统文件
+    const filteredEntries = entries.filter(entry => !isSystemFile(entry.name))
+
     // 检查是否为章节文件夹（包含 .chapter 文件）
-    const hasChapterFile = entries.some(
+    const hasChapterFile = filteredEntries.some(
       (entry) => !entry.isDirectory() && entry.name === '.chapter'
     )
 
-    for (const entry of entries) {
+    for (const entry of filteredEntries) {
       const fullPath = path.join(directoryPath, entry.name)
 
-      // 跳过 .chapter 文件本身
+      // 跳过 .chapter 文件本身（只在树中显示文件夹）
       if (entry.name === '.chapter' && !entry.isDirectory()) {
         continue
       }
@@ -119,6 +162,8 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
       if (entry.name.endsWith('.md') && hasChapterFile) {
         continue
       }
+
+      // .role 文件和其他文件都正常显示在树中
 
       // 检查是否为目录
       if (entry.isDirectory()) {
