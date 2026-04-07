@@ -637,76 +637,50 @@ export const MainEditWindow = (): JSX.Element => {
       case 'role':
         const currentRole = tab.roleData?.roles.find(r => r.id === tab.roleData?.currentRoleId)
         return (
-          <div className='h-full flex flex-col'>
-            <div className='p-4 bg-purple-50 border-b border-purple-100'>
-              <h2 className='text-lg font-medium text-purple-700'>{tab.roleData?.name}</h2>
-              {tab.roleData?.description && (
-                <p className='text-sm text-gray-600 mt-1'>{tab.roleData.description}</p>
-              )}
-              <div className='mt-2 flex gap-2'>
-                <Button size='small' onClick={() => {
-                  setRoleSettingsPath(tab.roleFilePath!)
-                  setShowRoleSettings(true)
-                }}>
-                  角色设置
-                </Button>
-                <Button size='small' onClick={() => {
-                  // 添加新角色
-                  if (tab.roleData) {
-                    const newRole: Role = {
-                      id: `role_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-                      code: '',
-                      name: '新角色',
-                      gender: '',
-                      birthday: '',
-                      avatar: '',
-                      attributes: [],
-                      images: [],
-                      timeline: []
-                    }
-                    const updatedData = {
-                      ...tab.roleData,
-                      roles: [...tab.roleData.roles, newRole],
-                      currentRoleId: newRole.id
-                    }
-                    updateRoleFile(updatedData)
+          <div className='h-full'>
+            <RoleEditor
+              role={currentRole || {
+                id: '',
+                code: '',
+                name: '未选择',
+                gender: '',
+                birthday: '',
+                avatar: '',
+                attributes: [],
+                images: [],
+                timeline: []
+              }}
+              roleFile={tab.roleData!}
+              rolePath={tab.rolePath || ''}
+              onSave={saveRole}
+              onUpdateRoleFile={updateRoleFile}
+              onSelectRole={(selectedRole) => selectRole(selectedRole, tab.roleFilePath!, tab.roleData!)}
+              onOpenSettings={() => {
+                setRoleSettingsPath(tab.roleFilePath!)
+                setShowRoleSettings(true)
+              }}
+              onAddRole={() => {
+                if (tab.roleData) {
+                  const newRole: Role = {
+                    id: `role_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+                    code: '',
+                    name: '新角色',
+                    gender: '',
+                    birthday: '',
+                    avatar: '',
+                    attributes: [],
+                    images: [],
+                    timeline: []
                   }
-                }}>
-                  添加角色
-                </Button>
-              </div>
-            </div>
-            {/* 角色列表 */}
-            {tab.roleData?.roles && tab.roleData.roles.length > 0 && (
-              <div className='p-4 border-b border-gray-200'>
-                <div className='flex flex-wrap gap-2'>
-                  {tab.roleData.roles.map(role => (
-                    <Button
-                      key={role.id}
-                      type={role.id === tab.roleData?.currentRoleId ? 'primary' : 'default'}
-                      size='small'
-                      onClick={() => selectRole(role, tab.roleFilePath!, tab.roleData!)}
-                    >
-                      {role.name}
-                    </Button>
-                  ))}
-                </div>
-              </div>
-            )}
-            {/* 角色编辑器 */}
-            <div className='flex-1 overflow-auto'>
-              {currentRole ? (
-                <RoleEditor
-                  role={currentRole}
-                  roleFile={tab.roleData!}
-                  rolePath={tab.rolePath || ''}
-                  onSave={saveRole}
-                  onUpdateRoleFile={updateRoleFile}
-                />
-              ) : (
-                <Empty description='请添加或选择一个角色' />
-              )}
-            </div>
+                  const updatedData = {
+                    ...tab.roleData,
+                    roles: [...tab.roleData.roles, newRole],
+                    currentRoleId: newRole.id
+                  }
+                  updateRoleFile(updatedData)
+                }
+              }}
+            />
           </div>
         )
 
@@ -749,6 +723,7 @@ export const MainEditWindow = (): JSX.Element => {
         {tabs.length > 0 ? (
           <Tabs
             className='h-full'
+            style={{ height: '100%' }}
             activeKey={activeTabKey}
             onChange={setActiveTabKey}
             onEdit={onTabEdit}
