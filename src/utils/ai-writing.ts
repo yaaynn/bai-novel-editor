@@ -3,6 +3,21 @@
  * 渲染层负责采集选区/上下文与展示流式结果，模型调用与密钥留在主进程。
  */
 
+/** 写作模式：决定本次生成的约束与是否必须选中文本 */
+export type AIWritingMode = 'free' | 'continue' | 'polish' | 'expand' | 'shorten'
+
+/** 模式中文名：输入框下方与后端提示共用 */
+export const AI_WRITING_MODE_LABELS: Record<AIWritingMode, string> = {
+  free: '自由',
+  continue: '续写',
+  polish: '润色',
+  expand: '扩写',
+  shorten: '缩写'
+}
+
+/** 必须先选中正文才能使用的模式 */
+export const AI_WRITING_SELECTION_MODES: AIWritingMode[] = ['polish', 'expand', 'shorten']
+
 /** 聊天消息角色 */
 export type AIWritingChatRole = 'user' | 'assistant'
 
@@ -26,6 +41,12 @@ export interface AIWritingStreamRequest {
   after: string
   /** 章节标题，帮助模型理解当前场景 */
   chapterTitle?: string
+  /** 本次写作模式；缺省按自由模式处理 */
+  mode?: AIWritingMode
+  /** 临时指定的配置 id；缺省使用写作任务的默认配置 */
+  profileId?: string
+  /** 临时指定的模型；必须在配置的启用模型内 */
+  model?: string
 }
 
 /** 主进程推送的流事件 */

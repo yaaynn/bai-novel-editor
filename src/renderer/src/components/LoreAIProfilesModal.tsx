@@ -32,6 +32,8 @@ interface ProfileDraft {
   apiKey: string
   /** 清除已保存的密钥 */
   clearApiKey: boolean
+  /** 扫描后额外启用的模型 */
+  enabledModels: string[]
 }
 
 /** 新建配置时的空草稿 */
@@ -41,7 +43,8 @@ const EMPTY_DRAFT: ProfileDraft = {
   model: '',
   tier: 'economy',
   apiKey: '',
-  clearApiKey: false
+  clearApiKey: false,
+  enabledModels: []
 }
 
 /** 把已有配置转换为编辑草稿 */
@@ -54,7 +57,8 @@ function toDraft(profile: LoreAIProfile): ProfileDraft {
     model: profile.model,
     tier: profile.tier,
     apiKey: '',
-    clearApiKey: false
+    clearApiKey: false,
+    enabledModels: [...profile.enabledModels]
   }
 }
 
@@ -71,14 +75,19 @@ export const LoreAIProfilesModal = ({
   // 当前编辑的草稿；null 表示未处于编辑状态
   const [draft, setDraft] = useState<ProfileDraft | null>(null)
   const [saving, setSaving] = useState(false)
+  // 扫描状态与结果：只在本次编辑会话内有效，保存后写入 enabledModels
+  const [scanning, setScanning] = useState(false)
+  const [scannedModels, setScannedModels] = useState<string[]>([])
 
   /** 开始新增配置 */
   const handleCreate = (): void => {
-    setDraft({ ...EMPTY_DRAFT })
+    setScannedModels([])
+    setDraft({ ...EMPTY_DRAFT, enabledModels: [] })
   }
 
   /** 开始编辑已有配置 */
   const handleEdit = (profile: LoreAIProfile): void => {
+    setScannedModels([])
     setDraft(toDraft(profile))
   }
 
@@ -97,9 +106,44 @@ export const LoreAIProfilesModal = ({
         name: preset.name,
         baseUrl: preset.baseUrl,
         model: preset.model,
-        tier: preset.tier
+        tier: preset.tier,
+        // 切换预设后旧的启用模型不再适用
+        enabledModels: []
       }
     })
+    // 扫描结果同样失效，避免误勾选其它服务的模型
+    setScannedModels([])
+  }
+
+  /** 扫描提供商提供的模型列表；表单新密钥优先，否则使用已保存密钥 */
+  const handleScanModels = async (): Promise<void> => {
+    if (!draft) return
+    if (!draft.baseUrl.trim()) {
+      message.warning('请先填写 Base URL')
+      return
+    }
+
+    setScanning(true)
+    try {
+      const result = await window.api.listAIModels({
+        profileId: draft.id,
+        baseUrl: draft.baseUrl,
+        apiKey: draft.apiKey.trim() || undefined
+      })
+      if (!result.success) {
+        message.error(result.error || '扫描模型失败')
+        return
+      }
+      const models = result.models ?? []
+      setScannedModels(models)
+      if (models.length === 0) {
+        message.warning('服务没有返回可用模型')
+        return
+      }
+      message.success(`扫描到 ${models.length} 个模型`)
+    } finally {
+      setScanning(false)
+    }
   }
 
   /** 保存当前草稿（新增或更新） */
@@ -126,7 +170,8 @@ export const LoreAIProfilesModal = ({
           presetId: draft.presetId,
           tier: draft.tier,
           apiKey: draft.apiKey.trim() || undefined,
-          clearApiKey: draft.clearApiKey
+          clearApiKey: draft.clearApiKey,
+          enabledModels: draft.enabledModels
         }
       })
       if (!result.success || !result.settings) {
@@ -177,6 +222,16 @@ export const LoreAIProfilesModal = ({
     ? settings.profiles.find((profile) => profile.id === draft.id)
     : undefined
 
+  // 扫描结果与当前模型合并：配置自身的模型始终可以勾选/使用
+  const scannedOptions = draft
+    ? Array.from(new Set([draft.model.trim(), ...scannedModels].filter(Boolean))).sort((a, b) =>
+        a.localeCompare(b)
+      )
+    : []
+  const enabledModelCount = draft
+    ? draft.enabledModels.filter((model) => scannedOptions.includes(model)).length
+    : 0
+
   return (
     <Modal
       open={open}
@@ -216,8 +271,11 @@ export const LoreAIProfilesModal = ({
                     {renderDefaultTags(profile)}
                   </div>
                   <div className='mt-0.5 truncate text-xs text-ai-muted'>
-                    {profile.baseUrl} · {profile.model} ·{' '}
-                    {profile.hasApiKey ? '密钥已保存' : '未保存密钥'}
+                    {profile.baseUrl} · {profile.model}
+                    {profile.enabledModels.length > 0
+                      ? ` · 额外启用 ${profile.enabledModels.length} 个模型`
+                      : ''}{' '}
+                    · {profile.hasApiKey ? '密钥已保存' : '未保存密钥'}
                   </div>
                 </div>
                 <div className='flex shrink-0 items-center gap-1'>
@@ -342,6 +400,85 @@ export const LoreAIProfilesModal = ({
                 清除已保存的密钥
               </Checkbox>
             )}
+
+            {/* 模型扫描：勾选后可在写作面板的模型下拉中切换 */}
+            <div className='space-y-2 rounded-md border border-ai-border bg-ai-surface p-2'>
+              <div className='flex items-center justify-between gap-2'>
+                <div className='min-w-0'>
+                  <div className='text-xs font-medium text-ai-text-strong'>可用模型</div>
+                  <div className='text-xs text-ai-muted'>
+                    勾选后可在写作面板中切换，当前模型始终可用
+                  </div>
+                </div>
+                <Button
+                  size='small'
+                  onClick={() => void handleScanModels()}
+                  loading={scanning}
+                  disabled={saving}
+                >
+                  扫描模型
+                </Button>
+              </div>
+
+              {scannedModels.length === 0 ? (
+                <div className='text-xs text-ai-muted'>
+                  点击“扫描模型”获取该服务提供的模型列表。
+                </div>
+              ) : (
+                <>
+                  <div className='flex items-center justify-between text-xs text-ai-muted'>
+                    <span>
+                      已启用 {enabledModelCount} / {scannedOptions.length}
+                    </span>
+                    <div className='flex items-center gap-1'>
+                      <Button
+                        size='small'
+                        type='link'
+                        onClick={() =>
+                          setDraft((prev) =>
+                            prev ? { ...prev, enabledModels: scannedOptions } : prev
+                          )
+                        }
+                      >
+                        全选
+                      </Button>
+                      <Button
+                        size='small'
+                        type='link'
+                        onClick={() =>
+                          setDraft((prev) => (prev ? { ...prev, enabledModels: [] } : prev))
+                        }
+                      >
+                        清空
+                      </Button>
+                    </div>
+                  </div>
+                  <div className='max-h-40 overflow-auto rounded border border-ai-border bg-white p-2'>
+                    <Checkbox.Group
+                      className='flex flex-col gap-1'
+                      value={draft.enabledModels}
+                      onChange={(values) =>
+                        setDraft((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                enabledModels: values.filter(
+                                  (value): value is string => typeof value === 'string'
+                                )
+                              }
+                            : prev
+                        )
+                      }
+                      options={scannedOptions.map((model) => ({
+                        value: model,
+                        label:
+                          model === draft.model.trim() ? `${model}（当前模型）` : model
+                      }))}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
 
             <div className='text-xs text-ai-muted'>
               密钥使用系统安全存储加密保存在本机，只留在主进程，不会写进小说工作区。

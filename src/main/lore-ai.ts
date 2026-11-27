@@ -14,6 +14,8 @@ import {
   type LoreAICompleteResult,
   type LoreAIExtractRequest,
   type LoreAIExtractResult,
+  type LoreAIModelListRequest,
+  type LoreAIModelListResult,
   type LoreAIProfileInput,
   type LoreAIProfileTier,
   type LoreAIPromptInput,
@@ -28,7 +30,9 @@ import {
   AI_WRITING_MAX_HISTORY,
   AI_WRITING_MAX_MESSAGE_LENGTH,
   AI_WRITING_MAX_SELECTION_LENGTH,
+  AI_WRITING_SELECTION_MODES,
   type AIWritingChatMessage,
+  type AIWritingMode,
   type AIWritingStreamEvent,
   type AIWritingStreamRequest,
   type AIWritingStreamStartResult
@@ -43,6 +47,8 @@ interface StoredProfile {
   presetId?: string
   tier: LoreAIProfileTier
   encryptedApiKey?: string
+  /** 扫描后额外启用的模型；配置自身的 model 始终可用 */
+  enabledModels: string[]
 }
 
 /** 磁盘上保存的提示词版本 */
@@ -124,6 +130,22 @@ function normalizeTier(value: unknown): LoreAIProfileTier {
   return typeof value === 'string' && (VALID_TIERS as string[]).includes(value)
     ? (value as LoreAIProfileTier)
     : 'economy'
+}
+
+/** 规范化启用的模型列表：去空、去重并限制数量 */
+function normalizeEnabledModels(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  const seen = new Set<string>()
+  const models: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') continue
+    const model = item.trim()
+    if (!model || seen.has(model)) continue
+    seen.add(model)
+    models.push(model)
+    if (models.length >= 200) break
+  }
+  return models
 }
 
 /** 校验并规范化 Base URL；非法时返回 null */
@@ -247,7 +269,8 @@ function normalizeStoredSettings(raw: Record<string, unknown>): StoredLoreAISett
         encryptedApiKey:
           typeof item.encryptedApiKey === 'string' && item.encryptedApiKey
             ? item.encryptedApiKey
-            : undefined
+            : undefined,
+        enabledModels: normalizeEnabledModels(item.enabledModels)
       })
     }
   }
@@ -289,7 +312,8 @@ function migrateLegacySettings(raw: unknown): StoredLoreAISettings {
     encryptedApiKey:
       typeof legacy.encryptedApiKey === 'string' && legacy.encryptedApiKey
         ? legacy.encryptedApiKey
-        : undefined
+        : undefined,
+    enabledModels: []
   })
   // 旧版只有一套配置，两个任务默认都指向它
   settings.defaults.extract = id
@@ -339,7 +363,8 @@ function toPublicSettings(stored: StoredLoreAISettings): LoreAISettings {
       model: profile.model,
       presetId: profile.presetId,
       tier: profile.tier,
-      hasApiKey: Boolean(profile.encryptedApiKey)
+      hasApiKey: Boolean(profile.encryptedApiKey),
+      enabledModels: [...profile.enabledModels]
     })),
     defaults: { ...stored.defaults },
     prompts: {
@@ -407,7 +432,12 @@ function applyProfileInput(
         ? input.presetId.trim()
         : undefined,
     tier: normalizeTier(input.tier),
-    encryptedApiKey
+    encryptedApiKey,
+    // 不传 enabledModels 时保持原值，避免编辑其它字段时丢失启用列表
+    enabledModels:
+      input.enabledModels === undefined
+        ? (existing?.enabledModels ?? [])
+        : normalizeEnabledModels(input.enabledModels)
   }
 
   if (existingIndex >= 0) {
@@ -575,16 +605,41 @@ export async function updateLoreAISettings(
   }
 }
 
+/** 调用 AI 时可覆盖的配置：写作面板临时选择提供商/模型时使用 */
+interface AIConfigOverrides {
+  profileId?: string
+  model?: string
+}
+
 /** 读取任务实际使用的服务配置；密钥缺失时允许继续（本地服务通常不需要） */
-async function resolveAIConfig(task: LoreAITask): Promise<
+async function resolveAIConfig(
+  task: LoreAITask,
+  overrides: AIConfigOverrides = {}
+): Promise<
   | { success: true; baseUrl: string; model: string; apiKey?: string }
   | { success: false; error: string }
 > {
   const stored = await readStoredSettings()
-  const profile =
-    stored.profiles.find((item) => item.id === stored.defaults[task]) ?? stored.profiles[0]
+  const overrideId = typeof overrides.profileId === 'string' ? overrides.profileId.trim() : ''
+  const profile = overrideId
+    ? stored.profiles.find((item) => item.id === overrideId)
+    : stored.profiles.find((item) => item.id === stored.defaults[task]) ?? stored.profiles[0]
   if (!profile) {
-    return { success: false, error: '请先在 AI 配置中添加一个服务' }
+    return {
+      success: false,
+      error: overrideId ? '选择的 AI 配置不存在' : '请先在 AI 配置中添加一个服务'
+    }
+  }
+
+  // 临时指定的模型必须已启用；配置自身的 model 始终可用
+  let model = profile.model
+  const requestedModel = typeof overrides.model === 'string' ? overrides.model.trim() : ''
+  if (requestedModel) {
+    const allowed = new Set([profile.model, ...profile.enabledModels])
+    if (!allowed.has(requestedModel)) {
+      return { success: false, error: '所选模型未启用，请先在配置中启用该模型' }
+    }
+    model = requestedModel
   }
 
   let apiKey: string | undefined
@@ -600,7 +655,106 @@ async function resolveAIConfig(task: LoreAITask): Promise<
     }
   }
 
-  return { success: true, baseUrl: profile.baseUrl, model: profile.model, apiKey }
+  return { success: true, baseUrl: profile.baseUrl, model, apiKey }
+}
+
+/** 拼接模型列表地址，兼容 baseUrl 直接填到 /chat/completions 的情况 */
+function buildModelsEndpoint(baseUrl: string): string {
+  const trimmed = baseUrl.replace(/\/+$/, '')
+  if (/\/models$/i.test(trimmed)) return trimmed
+  if (/\/chat\/completions$/i.test(trimmed)) {
+    return `${trimmed.replace(/\/chat\/completions$/i, '')}/models`
+  }
+  return `${trimmed}/models`
+}
+
+/**
+ * 扫描提供商提供的模型列表。
+ * 表单新填的密钥优先；没有时使用已保存配置的密钥。
+ */
+export async function listAIModels(
+  request: LoreAIModelListRequest
+): Promise<LoreAIModelListResult> {
+  if (!isRecord(request)) return { success: false, error: '扫描请求无效' }
+
+  const baseUrl = normalizeBaseUrl(request.baseUrl)
+  if (!baseUrl) return { success: false, error: 'Base URL 格式不正确，仅支持 http 或 https' }
+
+  let apiKey = typeof request.apiKey === 'string' ? request.apiKey.trim() : ''
+  if (!apiKey && typeof request.profileId === 'string' && request.profileId.trim()) {
+    const stored = await readStoredSettings()
+    const profile = stored.profiles.find((item) => item.id === request.profileId)
+    if (profile?.encryptedApiKey) {
+      if (!safeStorage.isEncryptionAvailable()) {
+        return { success: false, error: '系统安全存储不可用，无法读取 API Key' }
+      }
+      try {
+        apiKey = safeStorage.decryptString(Buffer.from(profile.encryptedApiKey, 'base64'))
+      } catch (error) {
+        console.error('读取 API Key 失败:', error)
+        return { success: false, error: '读取 API Key 失败，请重新配置' }
+      }
+    }
+  }
+
+  const headers: Record<string, string> = {}
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 15000)
+
+  try {
+    const response = await fetch(buildModelsEndpoint(baseUrl), {
+      method: 'GET',
+      headers,
+      signal: controller.signal
+    })
+    const responseText = await response.text()
+    if (!response.ok) {
+      return { success: false, error: describeHttpError(response.status, responseText) }
+    }
+
+    let payload: unknown
+    try {
+      payload = JSON.parse(responseText)
+    } catch {
+      return { success: false, error: '模型列表返回的内容不是有效 JSON' }
+    }
+
+    // 兼容 OpenAI 的 data 数组以及部分服务的 models / 纯数组结构
+    let rawList: unknown[] = []
+    if (Array.isArray(payload)) rawList = payload
+    else if (isRecord(payload)) {
+      if (Array.isArray(payload.data)) rawList = payload.data
+      else if (Array.isArray(payload.models)) rawList = payload.models
+    }
+
+    const seen = new Set<string>()
+    const models: string[] = []
+    for (const item of rawList) {
+      const id = typeof item === 'string'
+        ? item.trim()
+        : isRecord(item) && typeof item.id === 'string'
+          ? item.id.trim()
+          : isRecord(item) && typeof item.name === 'string'
+            ? item.name.trim()
+            : ''
+      if (!id || seen.has(id)) continue
+      seen.add(id)
+      models.push(id)
+      if (models.length >= 300) break
+    }
+
+    models.sort((a, b) => a.localeCompare(b))
+    return { success: true, models }
+  } catch (error) {
+    if ((error as Error).name === 'AbortError') {
+      return { success: false, error: '扫描模型超时，请检查服务地址后重试' }
+    }
+    return { success: false, error: `扫描模型失败：${(error as Error).message}` }
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** 读取任务当前使用的系统提示词；缺失或为空时回退内置版本 */
@@ -945,6 +1099,27 @@ export async function completeLoreEntity(
   return { success: true, proposal }
 }
 
+/** 所有合法的写作模式 */
+const VALID_WRITING_MODES: AIWritingMode[] = ['free', 'continue', 'polish', 'expand', 'shorten']
+
+/** 各模式附加给模型的约束 */
+const WRITING_MODE_RULES: Record<AIWritingMode, string> = {
+  free: '按用户的对话要求写作；没有额外要求时，按上下文自然续写。',
+  continue: '接续光标前的内容继续写作，衔接自然，不要重复前文。',
+  polish: '润色选中的文本：修正语病、让表达更顺畅，保持原意与篇幅。',
+  expand: '扩写选中的文本：在不改变情节走向的前提下补充动作、环境或心理细节。',
+  shorten: '缩写选中的文本：保留关键情节与信息，删减冗余描写。'
+}
+
+/** 用户留空发送时，各模式使用的默认提示词 */
+const MODE_DEFAULT_PROMPTS: Record<AIWritingMode, string> = {
+  free: '请根据写作背景自然续写接下来的正文。',
+  continue: '请根据前文自然续写接下来的正文。',
+  polish: '请润色选中的文本。',
+  expand: '请扩写选中的文本。',
+  shorten: '请缩写选中的文本。'
+}
+
 /** 正在进行的写作流：requestId → 取消控制器 */
 const activeWritingStreams = new Map<string, AbortController>()
 
@@ -976,8 +1151,6 @@ function buildWritingMessages(
   if (messages.length === 0) return { error: '缺少对话内容' }
   const last = messages[messages.length - 1]
   if (last.role !== 'user') return { error: '对话最后一条必须是用户消息' }
-  // 留空发送时给出默认的续写要求
-  if (!last.content.trim()) last.content = '请根据写作背景自然续写接下来的正文。'
 
   return { messages }
 }
@@ -1033,7 +1206,25 @@ export async function startAIWritingStream(
       ? request.after.slice(0, AI_WRITING_MAX_CONTEXT_LENGTH)
       : ''
 
-  const config = await resolveAIConfig('writing')
+  // 非法模式回退自由模式，避免旧客户端请求直接失败
+  const mode =
+    typeof request.mode === 'string' &&
+    (VALID_WRITING_MODES as string[]).includes(request.mode)
+      ? (request.mode as AIWritingMode)
+      : 'free'
+  if (AI_WRITING_SELECTION_MODES.includes(mode) && !selection) {
+    return { success: false, error: '当前模式需要先选中正文' }
+  }
+
+  // 用户留空发送时，按模式补上默认提示词
+  const lastMessage = built.messages[built.messages.length - 1]
+  if (!lastMessage.content.trim()) lastMessage.content = MODE_DEFAULT_PROMPTS[mode]
+
+  // 写作面板可临时指定提供商与模型；未指定时使用任务默认配置
+  const config = await resolveAIConfig('writing', {
+    profileId: typeof request.profileId === 'string' ? request.profileId : undefined,
+    model: typeof request.model === 'string' ? request.model : undefined
+  })
   if (!config.success) return { success: false, error: config.error }
 
   const systemPrompt = await resolveSystemPrompt('writing')
@@ -1042,6 +1233,7 @@ export async function startAIWritingStream(
     '',
     '你将通过多轮对话协助用户写作。用户消息是写作要求；没有要求时按写作背景续写。',
     '只输出正文，不要输出解释、标题或 Markdown 代码块。',
+    `当前模式：${mode}。${WRITING_MODE_RULES[mode]}`,
     '',
     '写作背景：',
     `章节：${request.chapterTitle?.trim() || '未命名章节'}`,

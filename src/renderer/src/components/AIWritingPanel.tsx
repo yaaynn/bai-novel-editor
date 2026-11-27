@@ -1,18 +1,22 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Button, Input, Tooltip, message } from 'antd'
+import { Button, Select, Tooltip, message } from 'antd'
 import {
   CloseOutlined,
   CopyOutlined,
   EditOutlined,
   PlusOutlined,
   ReloadOutlined,
-  SendOutlined,
-  SettingOutlined,
-  StopOutlined
+  SettingOutlined
 } from '@ant-design/icons'
 import type { EditorBridge } from '../editor/editor-bridge'
 import type { LoreAISettings } from '../../../utils/lore-ai'
-import { AI_WRITING_MAX_INPUT_LENGTH } from '../../../utils/ai-writing'
+import {
+  AI_WRITING_MODE_LABELS,
+  AI_WRITING_SELECTION_MODES,
+  type AIWritingMode
+} from '../../../utils/ai-writing'
+import { LocalStorageKeys } from '../utils/LocalStorageKeys'
+import { AIWritingComposer } from './AIWritingComposer'
 import { LoreAISettingsPanel } from './LoreAISettingsPanel'
 
 interface AIWritingPanelProps {
@@ -62,6 +66,15 @@ export const AIWritingPanel = ({
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [streaming, setStreaming] = useState(false)
+  // 输入框下方的快捷设置：写作模式、提供商与模型
+  const [mode, setMode] = useState<AIWritingMode>('free')
+  // 最近的提供商/模型选择会持久化，配置失效时自动回退
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(() =>
+    localStorage.getItem(LocalStorageKeys.AI_WRITING_PROFILE_ID)
+  )
+  const [selectedModel, setSelectedModel] = useState<string | null>(() =>
+    localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL)
+  )
   // 面板打开时记录的选区长度，用于输入区提示
   const [selectionLength, setSelectionLength] = useState(0)
 
@@ -72,12 +85,41 @@ export const AIWritingPanel = ({
   // 用户是否停留在消息底部：只有停留时才自动滚动
   const stickToBottomRef = useRef(true)
 
-  // 当前写作任务的默认配置；未选择时回退第一套（与主进程一致）
+  // 快捷选择优先；选择失效时回退到写作任务的默认配置
   const activeProfile = settings
-    ? settings.profiles.find((profile) => profile.id === settings.defaults.writing) ??
+    ? settings.profiles.find((profile) => profile.id === selectedProfileId) ??
+      settings.profiles.find((profile) => profile.id === settings.defaults.writing) ??
       settings.profiles[0]
     : undefined
-  const configured = Boolean(activeProfile)
+  // 可选模型：配置自身的模型始终在列表中，其余来自扫描后启用的模型
+  const modelOptions = activeProfile
+    ? Array.from(new Set([activeProfile.model, ...activeProfile.enabledModels].filter(Boolean)))
+    : []
+  const activeModel =
+    selectedModel && modelOptions.includes(selectedModel)
+      ? selectedModel
+      : (activeProfile?.model ?? '')
+  const configured = Boolean(activeProfile && activeModel)
+
+  /** 切换提供商：模型回退到该配置的默认模型 */
+  const handleProfileSelect = (profileId: string): void => {
+    const profile = settings?.profiles.find((item) => item.id === profileId)
+    if (!profile) return
+    setSelectedProfileId(profile.id)
+    setSelectedModel(profile.model)
+    localStorage.setItem(LocalStorageKeys.AI_WRITING_PROFILE_ID, profile.id)
+    localStorage.setItem(LocalStorageKeys.AI_WRITING_MODEL, profile.model)
+  }
+
+  /** 切换模型并记住选择 */
+  const handleModelSelect = (model: string): void => {
+    setSelectedModel(model)
+    localStorage.setItem(LocalStorageKeys.AI_WRITING_MODEL, model)
+    if (activeProfile) {
+      setSelectedProfileId(activeProfile.id)
+      localStorage.setItem(LocalStorageKeys.AI_WRITING_PROFILE_ID, activeProfile.id)
+    }
+  }
 
   /** 同步更新消息列表与 ref，保证事件回调读到最新状态 */
   const updateMessages = (updater: (prev: ChatMessage[]) => ChatMessage[]): void => {
@@ -173,6 +215,11 @@ export const AIWritingPanel = ({
       message.warning('正文编辑器尚未就绪，请稍后再试')
       return
     }
+    // 润色/扩写/缩写必须基于选中文本
+    if (AI_WRITING_SELECTION_MODES.includes(mode) && !snapshot.hasSelection) {
+      message.warning('当前模式需要先在正文中选中文本')
+      return
+    }
 
     const userMessage: ChatMessage = {
       id: createId('u'),
@@ -217,7 +264,10 @@ export const AIWritingPanel = ({
         selection: snapshot.selectionText,
         before: snapshot.before,
         after: snapshot.after,
-        chapterTitle
+        chapterTitle,
+        mode,
+        profileId: activeProfile?.id,
+        model: activeModel
       })
       if (!result.success) {
         updateMessages((prev) =>
@@ -339,7 +389,7 @@ export const AIWritingPanel = ({
           <div className='truncate text-[11px] text-gray-400'>
             {settings
               ? activeProfile
-                ? `${activeProfile.name} · ${activeProfile.model}`
+                ? `${activeProfile.name} · ${activeModel}`
                 : '未配置服务'
               : '加载中…'}
           </div>
@@ -461,44 +511,56 @@ export const AIWritingPanel = ({
         )}
       </div>
 
-      {/* 输入区 */}
-      <div className='shrink-0 border-t border-gray-200 p-2'>
-        <Input.TextArea
-          autoSize={{ minRows: 2, maxRows: 5 }}
-          maxLength={AI_WRITING_MAX_INPUT_LENGTH}
-          value={input}
-          placeholder='输入写作要求；留空发送将按上下文续写'
-          onChange={(event) => setInput(event.target.value)}
-          onFocus={refreshSelectionLength}
-          onPressEnter={(event) => {
-            // Enter 发送，Shift+Enter 换行
-            if (!event.shiftKey) {
-              event.preventDefault()
-              handleSend()
-            }
-          }}
-        />
-        <div className='mt-1.5 flex items-center justify-between'>
-          <span className='text-[11px] text-gray-400'>
-            {selectionLength > 0 ? `参考选中 ${selectionLength} 字` : '未选中文本'}
-          </span>
-          {streaming ? (
-            <Button danger size='small' icon={<StopOutlined />} onClick={handleStop}>
-              停止
-            </Button>
-          ) : (
-            <Button
-              type='primary'
+      {/* 输入框与快捷设置：输入框已抽成独立组件 */}
+      <AIWritingComposer
+        value={input}
+        onChange={setInput}
+        onSend={handleSend}
+        onStop={handleStop}
+        streaming={streaming}
+        disabled={!configured}
+        selectionLength={selectionLength}
+        onFocus={refreshSelectionLength}
+      >
+        <div className='space-y-1.5'>
+          {/* 第一行：模式与提供商 */}
+          <div className='flex items-center gap-1.5'>
+            <Select
               size='small'
-              icon={<SendOutlined />}
-              onClick={handleSend}
-              disabled={!configured}
-            >
-              发送
-            </Button>
-          )}
+              className='w-[84px] shrink-0'
+              value={mode}
+              onChange={(value: AIWritingMode) => setMode(value)}
+              options={(Object.keys(AI_WRITING_MODE_LABELS) as AIWritingMode[]).map((item) => ({
+                value: item,
+                label: AI_WRITING_MODE_LABELS[item]
+              }))}
+            />
+            <Select
+              size='small'
+              className='min-w-0 flex-1'
+              value={activeProfile?.id}
+              placeholder='选择提供商'
+              disabled={!settings || settings.profiles.length === 0}
+              onChange={handleProfileSelect}
+              options={(settings?.profiles ?? []).map((profile) => ({
+                value: profile.id,
+                label: profile.name
+              }))}
+            />
+          </div>
+          {/* 第二行：模型 */}
+          <Select
+            size='small'
+            className='w-full'
+            value={activeModel || undefined}
+            placeholder='选择模型'
+            showSearch
+            disabled={!activeProfile}
+            onChange={handleModelSelect}
+            options={modelOptions.map((model) => ({ value: model, label: model }))}
+          />
         </div>
-      </div>
+      </AIWritingComposer>
     </div>
   )
 }

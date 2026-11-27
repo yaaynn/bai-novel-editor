@@ -9,6 +9,8 @@ import type {
   LoreAICompleteResult,
   LoreAIExtractRequest,
   LoreAIExtractResult,
+  LoreAIModelListRequest,
+  LoreAIModelListResult,
   LoreAISaveSettingsResult,
   LoreAISettings,
   LoreAISettingsMutation
@@ -32,6 +34,8 @@ export interface IElectronWindowAPI {
   // AI 设定提取：读取设置 + 配置/提示词变更
   getLoreAISettings: () => Promise<LoreAISettings>
   updateLoreAISettings: (mutation: LoreAISettingsMutation) => Promise<LoreAISaveSettingsResult>
+  // 扫描提供商模型列表，供配置中勾选启用
+  listAIModels: (request: LoreAIModelListRequest) => Promise<LoreAIModelListResult>
   extractLoreWithAI: (request: LoreAIExtractRequest) => Promise<LoreAIExtractResult>
   completeLoreWithAI: (request: LoreAICompleteRequest) => Promise<LoreAICompleteResult>
   // AI 写作：流式生成、取消与事件订阅
@@ -101,6 +105,10 @@ const api: IElectronWindowAPI = {
   // 提交配置/提示词变更，主进程校验后返回最新设置
   updateLoreAISettings: (mutation: LoreAISettingsMutation): Promise<LoreAISaveSettingsResult> => {
     return ipcRenderer.invoke(channels.LORE_AI_SAVE_SETTINGS, mutation)
+  },
+  // 扫描提供商提供的模型列表
+  listAIModels: (request: LoreAIModelListRequest): Promise<LoreAIModelListResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_LIST_MODELS, request)
   },
   // 从章节文本提取设定候选
   extractLoreWithAI: (request: LoreAIExtractRequest): Promise<LoreAIExtractResult> => {

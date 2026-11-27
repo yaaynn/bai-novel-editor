@@ -18,10 +18,16 @@ import {
   completeLoreEntity,
   extractLoreCandidates,
   getLoreAISettings,
+  listAIModels,
   startAIWritingStream,
   updateLoreAISettings
 } from './lore-ai'
-import type { LoreAICompleteRequest, LoreAIExtractRequest, LoreAISettingsMutation } from '../utils/lore-ai'
+import type {
+  LoreAICompleteRequest,
+  LoreAIExtractRequest,
+  LoreAIModelListRequest,
+  LoreAISettingsMutation
+} from '../utils/lore-ai'
 import type { AIWritingStreamRequest } from '../utils/ai-writing'
 import { readLoreAvatar } from './lore-avatar'
 import type { LoreAvatarRequest } from '../utils/lore-avatar'
@@ -458,6 +464,14 @@ function initialIpcMain(): void {
     channels.LORE_AI_COMPLETE,
     async (_, request: LoreAICompleteRequest) => {
       return await completeLoreEntity(request)
+    }
+  )
+
+  // AI 配置：扫描提供商提供的模型列表，供配置中勾选启用
+  ipcMain.handle(
+    channels.LORE_AI_LIST_MODELS,
+    async (_, request: LoreAIModelListRequest) => {
+      return await listAIModels(request)
     }
   )
 

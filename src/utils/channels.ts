@@ -18,5 +18,7 @@ export const channels = {
   // AI 写作：流式聊天生成、取消与主进程事件推送
   AI_WRITING_STREAM: 'ai-writing-stream',
   AI_WRITING_CANCEL: 'ai-writing-cancel',
-  AI_WRITING_STREAM_EVENT: 'ai-writing-stream-event'
+  AI_WRITING_STREAM_EVENT: 'ai-writing-stream-event',
+  // AI 配置：扫描提供商提供的模型列表
+  LORE_AI_LIST_MODELS: 'lore-ai-list-models'
 }

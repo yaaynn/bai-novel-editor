@@ -39,6 +39,8 @@ export interface LoreAIProfile {
   tier: LoreAIProfileTier
   /** 是否已经保存过 API Key；本地服务可以为 false */
   hasApiKey: boolean
+  /** 扫描后额外启用的模型；配置自身的 model 始终可用 */
+  enabledModels: string[]
 }
 
 /** 提示词版本：内置版本只读，用户可在其基础上复制新版本 */
@@ -80,6 +82,8 @@ export interface LoreAIProfileInput {
   apiKey?: string
   /** 清除已保存的密钥 */
   clearApiKey?: boolean
+  /** 扫描后额外启用的模型；不传表示保持原值 */
+  enabledModels?: string[]
 }
 
 /** 保存/更新提示词版本的输入 */
@@ -107,6 +111,22 @@ export interface LoreAISaveSettingsResult {
   success: boolean
   error?: string
   settings?: LoreAISettings
+}
+
+/** 扫描提供商模型列表的请求 */
+export interface LoreAIModelListRequest {
+  /** 已保存配置 id：表单未填写新密钥时使用其已保存密钥 */
+  profileId?: string
+  baseUrl: string
+  /** 表单中新填写的密钥；留空时回退到已保存密钥 */
+  apiKey?: string
+}
+
+/** 扫描提供商模型列表的结果 */
+export interface LoreAIModelListResult {
+  success: boolean
+  error?: string
+  models?: string[]
 }
 
 /** AI 返回的设定候选 */
