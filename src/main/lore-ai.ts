@@ -25,12 +25,13 @@ import {
 import { LORE_AI_BUILTIN_PROMPTS } from '../utils/lore-ai-prompts'
 import {
   AI_WRITING_MAX_CONTEXT_LENGTH,
-  AI_WRITING_MAX_INSTRUCTION_LENGTH,
+  AI_WRITING_MAX_HISTORY,
+  AI_WRITING_MAX_MESSAGE_LENGTH,
   AI_WRITING_MAX_SELECTION_LENGTH,
-  AI_WRITING_SELECTION_ACTIONS,
-  type AIWritingAction,
-  type AIWritingRequest,
-  type AIWritingResult
+  type AIWritingChatMessage,
+  type AIWritingStreamEvent,
+  type AIWritingStreamRequest,
+  type AIWritingStreamStartResult
 } from '../utils/ai-writing'
 
 /** 磁盘上保存的 AI 配置（密钥为 safeStorage 加密后的 base64） */
@@ -727,6 +728,21 @@ function normalizeCandidates(
   return candidates
 }
 
+/** 从错误响应中提取可读信息，供非流式与流式请求共用 */
+function describeHttpError(status: number, responseText: string): string {
+  let detail = responseText.slice(0, 300)
+  try {
+    const errorJson = JSON.parse(responseText) as {
+      error?: { message?: string } | string
+    }
+    if (typeof errorJson.error === 'string') detail = errorJson.error
+    else if (errorJson.error?.message) detail = errorJson.error.message
+  } catch {
+    // 保留原始响应片段
+  }
+  return `AI 服务返回 ${status}${detail ? `：${detail}` : ''}`
+}
+
 /**
  * 调用 OpenAI 兼容的 chat/completions。
  * task 决定使用哪套配置（章节提取 / 设定补全），本地服务不发送 Authorization。
@@ -768,19 +784,9 @@ async function callChatCompletion(
 
     const responseText = await response.text()
     if (!response.ok) {
-      let detail = responseText.slice(0, 300)
-      try {
-        const errorJson = JSON.parse(responseText) as {
-          error?: { message?: string } | string
-        }
-        if (typeof errorJson.error === 'string') detail = errorJson.error
-        else if (errorJson.error?.message) detail = errorJson.error.message
-      } catch {
-        // 保留原始响应片段
-      }
       return {
         success: false,
-        error: `AI 服务返回 ${response.status}${detail ? `：${detail}` : ''}`
+        error: describeHttpError(response.status, responseText)
       }
     }
 
@@ -939,43 +945,78 @@ export async function completeLoreEntity(
   return { success: true, proposal }
 }
 
-/** 所有合法写作动作 */
-const VALID_WRITING_ACTIONS: AIWritingAction[] = [
-  'continue',
-  'polish',
-  'expand',
-  'shorten',
-  'custom'
-]
+/** 正在进行的写作流：requestId → 取消控制器 */
+const activeWritingStreams = new Map<string, AbortController>()
 
-/** 各写作动作的补充要求；custom 使用用户填写的指令 */
-const WRITING_ACTION_RULES: Record<Exclude<AIWritingAction, 'custom'>, string> = {
-  continue: '根据前文自然续写接下来的内容，约 2 到 4 段，衔接自然，不要重复前文。',
-  polish: '润色选中的文本：让表达更流畅自然，修正语病，但不要改变原意与信息量，长度与原文接近。',
-  expand: '扩写选中的文本：在不改变情节走向的前提下补充动作、环境或心理细节，使篇幅明显增加。',
-  shorten: '缩写选中的文本：保留关键信息与情节，删减冗余描写，压缩到原文一半左右。'
+/** 取消指定写作流；流结束时会在 finally 中清理记录 */
+export function cancelAIWritingStream(requestId: string): void {
+  activeWritingStreams.get(requestId)?.abort()
 }
 
-/** 清理模型输出：去掉整体包裹的代码块标记与首尾空白 */
-function cleanWritingOutput(text: string): string {
-  const trimmed = text.trim()
-  const codeBlock = /^```[a-zA-Z]*\n([\s\S]*?)\n```$/.exec(trimmed)
-  return (codeBlock ? codeBlock[1] : trimmed).trim()
+/** 校验并裁剪聊天消息；空提示词表示按上下文续写 */
+function buildWritingMessages(
+  raw: unknown
+): { messages: AIWritingChatMessage[] } | { error: string } {
+  if (!Array.isArray(raw) || raw.length === 0) return { error: '缺少对话内容' }
+
+  const messages: AIWritingChatMessage[] = []
+  for (const item of raw.slice(-AI_WRITING_MAX_HISTORY)) {
+    if (!isRecord(item)) continue
+    const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null
+    if (!role) continue
+    const content =
+      typeof item.content === 'string'
+        ? item.content.slice(0, AI_WRITING_MAX_MESSAGE_LENGTH)
+        : ''
+    // 历史中的空助手消息没有意义，直接跳过
+    if (role === 'assistant' && !content.trim()) continue
+    messages.push({ role, content })
+  }
+
+  if (messages.length === 0) return { error: '缺少对话内容' }
+  const last = messages[messages.length - 1]
+  if (last.role !== 'user') return { error: '对话最后一条必须是用户消息' }
+  // 留空发送时给出默认的续写要求
+  if (!last.content.trim()) last.content = '请根据写作背景自然续写接下来的正文。'
+
+  return { messages }
 }
 
-/** AI 写作：使用写作任务的配置与提示词，生成续写或改写结果 */
-export async function generateAIWriting(
-  request: AIWritingRequest
-): Promise<AIWritingResult> {
-  if (!isRecord(request)) {
-    return { success: false, error: '写作请求无效' }
-  }
+/** 解析一行 SSE 数据，返回其中的增量文本 */
+function parseSseDelta(line: string): string {
+  const trimmed = line.trim()
+  if (!trimmed.startsWith('data:')) return ''
+  const data = trimmed.slice(5).trim()
+  if (!data || data === '[DONE]') return ''
 
-  const action = request.action
-  if (!VALID_WRITING_ACTIONS.includes(action)) {
-    return { success: false, error: '不支持的写作动作' }
+  try {
+    const payload = JSON.parse(data) as {
+      choices?: Array<{ delta?: { content?: unknown } }>
+    }
+    const content = payload.choices?.[0]?.delta?.content
+    return typeof content === 'string' ? content : ''
+  } catch {
+    return ''
   }
+}
 
+/**
+ * 开始一次流式写作。
+ * 返回成功表示请求已受理，后续内容通过 emit 推送 delta/done/stopped/error 事件。
+ */
+export async function startAIWritingStream(
+  request: AIWritingStreamRequest,
+  emit: (event: AIWritingStreamEvent) => void
+): Promise<AIWritingStreamStartResult> {
+  if (!isRecord(request)) return { success: false, error: '写作请求无效' }
+
+  const requestId = typeof request.requestId === 'string' ? request.requestId.trim() : ''
+  if (!requestId) return { success: false, error: '缺少请求标识' }
+
+  const built = buildWritingMessages(request.messages)
+  if ('error' in built) return { success: false, error: built.error }
+
+  // 上下文只保留靠近光标的部分，避免超出模型上下文
   const selection = typeof request.selection === 'string' ? request.selection.trim() : ''
   if (selection.length > AI_WRITING_MAX_SELECTION_LENGTH) {
     return {
@@ -983,23 +1024,6 @@ export async function generateAIWriting(
       error: `选中文本不能超过 ${AI_WRITING_MAX_SELECTION_LENGTH} 字，请分段处理`
     }
   }
-  if (AI_WRITING_SELECTION_ACTIONS.includes(action) && !selection) {
-    return { success: false, error: '请先在正文中选中要处理的文本' }
-  }
-
-  const instruction =
-    typeof request.instruction === 'string' ? request.instruction.trim() : ''
-  if (action === 'custom' && !instruction) {
-    return { success: false, error: '请填写自定义写作要求' }
-  }
-  if (instruction.length > AI_WRITING_MAX_INSTRUCTION_LENGTH) {
-    return {
-      success: false,
-      error: `写作要求不能超过 ${AI_WRITING_MAX_INSTRUCTION_LENGTH} 字`
-    }
-  }
-
-  // 上下文只保留靠近光标的部分，避免超出模型上下文
   const before =
     typeof request.before === 'string'
       ? request.before.slice(-AI_WRITING_MAX_CONTEXT_LENGTH)
@@ -1009,35 +1033,135 @@ export async function generateAIWriting(
       ? request.after.slice(0, AI_WRITING_MAX_CONTEXT_LENGTH)
       : ''
 
-  const taskRule =
-    action === 'custom' ? `按以下要求处理：${instruction}` : WRITING_ACTION_RULES[action]
+  const config = await resolveAIConfig('writing')
+  if (!config.success) return { success: false, error: config.error }
 
   const systemPrompt = await resolveSystemPrompt('writing')
-  const userPrompt = [
-    `章节：${request.chapterTitle?.trim() || '未命名章节'}`,
-    `写作任务：${taskRule}`,
+  const systemContent = [
+    systemPrompt,
     '',
+    '你将通过多轮对话协助用户写作。用户消息是写作要求；没有要求时按写作背景续写。',
+    '只输出正文，不要输出解释、标题或 Markdown 代码块。',
+    '',
+    '写作背景：',
+    `章节：${request.chapterTitle?.trim() || '未命名章节'}`,
     '前文：',
     before || '（无）',
-    '',
     '选中文本：',
     selection || '（无）',
-    '',
     '后文：',
     after || '（无）'
   ].join('\n')
 
-  // 写作需要更自然的表达，温度与超时都高于结构化提取
-  const result = await callChatCompletion('writing', systemPrompt, userPrompt, {
-    temperature: 0.8,
-    timeoutMs: 90000
-  })
-  if (!result.success) return result
+  // 没有密钥的配置（Ollama / LM Studio）不发送 Authorization 头
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`
 
-  const text = cleanWritingOutput(result.content)
-  if (!text) {
-    return { success: false, error: 'AI 没有返回可用的写作内容' }
-  }
+  const controller = new AbortController()
+  activeWritingStreams.set(requestId, controller)
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    controller.abort()
+  }, 300000)
 
-  return { success: true, text }
+  // 后台读取流并推送事件；调用方立即拿到“已受理”的结果
+  void (async () => {
+    try {
+      const response = await fetch(buildChatEndpoint(config.baseUrl), {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model: config.model,
+          // 写作需要更自然的表达，温度高于结构化提取
+          temperature: 0.8,
+          stream: true,
+          messages: [{ role: 'system', content: systemContent }, ...built.messages]
+        }),
+        signal: controller.signal
+      })
+
+      if (!response.ok) {
+        const responseText = await response.text()
+        emit({ requestId, type: 'error', error: describeHttpError(response.status, responseText) })
+        return
+      }
+
+      const contentType = response.headers.get('content-type') ?? ''
+      // 部分服务忽略 stream 参数，退化为一次性 JSON 响应
+      if (!contentType.includes('text/event-stream')) {
+        const responseText = await response.text()
+        let content = ''
+        try {
+          const data = JSON.parse(responseText) as { choices?: Array<{ message?: unknown }> }
+          content = extractMessageContent(data.choices?.[0]?.message)
+        } catch {
+          content = ''
+        }
+        if (!content.trim()) {
+          emit({ requestId, type: 'error', error: 'AI 服务没有返回内容' })
+          return
+        }
+        emit({ requestId, type: 'delta', delta: content })
+        emit({ requestId, type: 'done', text: content })
+        return
+      }
+
+      if (!response.body) {
+        emit({ requestId, type: 'error', error: 'AI 服务没有返回可读取的内容' })
+        return
+      }
+
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let fullText = ''
+
+      while (true) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+
+        // SSE 以换行分隔；最后一段可能不完整，留到下一轮
+        const lines = buffer.split('\n')
+        buffer = lines.pop() ?? ''
+        for (const line of lines) {
+          const delta = parseSseDelta(line)
+          if (delta) {
+            fullText += delta
+            emit({ requestId, type: 'delta', delta })
+          }
+        }
+      }
+
+      // 处理末尾没有换行符的最后一条数据
+      const tail = parseSseDelta(buffer)
+      if (tail) {
+        fullText += tail
+        emit({ requestId, type: 'delta', delta: tail })
+      }
+
+      if (fullText.trim()) {
+        emit({ requestId, type: 'done', text: fullText })
+      } else {
+        emit({ requestId, type: 'error', error: 'AI 没有返回可用的写作内容' })
+      }
+    } catch (error) {
+      if ((error as Error).name === 'AbortError') {
+        if (timedOut) {
+          emit({ requestId, type: 'error', error: '生成超时，请重试' })
+        } else {
+          emit({ requestId, type: 'stopped' })
+        }
+      } else {
+        console.error('AI 写作失败:', error)
+        emit({ requestId, type: 'error', error: `AI 请求失败：${(error as Error).message}` })
+      }
+    } finally {
+      clearTimeout(timer)
+      activeWritingStreams.delete(requestId)
+    }
+  })()
+
+  return { success: true }
 }

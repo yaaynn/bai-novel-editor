@@ -14,14 +14,15 @@ import { exportNovel } from './exporter'
 import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
 import { LORE_FILE_NAME, type LoreFile } from '../utils/lore'
 import {
+  cancelAIWritingStream,
   completeLoreEntity,
   extractLoreCandidates,
-  generateAIWriting,
   getLoreAISettings,
+  startAIWritingStream,
   updateLoreAISettings
 } from './lore-ai'
 import type { LoreAICompleteRequest, LoreAIExtractRequest, LoreAISettingsMutation } from '../utils/lore-ai'
-import type { AIWritingRequest } from '../utils/ai-writing'
+import type { AIWritingStreamRequest } from '../utils/ai-writing'
 import { readLoreAvatar } from './lore-avatar'
 import type { LoreAvatarRequest } from '../utils/lore-avatar'
 import * as fs from 'node:fs'
@@ -460,13 +461,24 @@ function initialIpcMain(): void {
     }
   )
 
-  // AI 写作：按选区与上下文生成正文，结果先返回渲染层预览
+  // AI 写作：开始流式生成，内容通过事件通道持续推送给渲染层
   ipcMain.handle(
-    channels.AI_WRITING_GENERATE,
-    async (_, request: AIWritingRequest) => {
-      return await generateAIWriting(request)
+    channels.AI_WRITING_STREAM,
+    async (event, request: AIWritingStreamRequest) => {
+      const sender = event.sender
+      return await startAIWritingStream(request, (streamEvent) => {
+        // 窗口关闭或刷新期间避免向已销毁的 webContents 发送
+        if (!sender.isDestroyed()) {
+          sender.send(channels.AI_WRITING_STREAM_EVENT, streamEvent)
+        }
+      })
     }
   )
+
+  // AI 写作：用户停止生成时中断对应请求
+  ipcMain.handle(channels.AI_WRITING_CANCEL, async (_, requestId: string) => {
+    cancelAIWritingStream(requestId)
+  })
 
   // 读取设定头像：仅允许工作区内的图片，转换为 data URL 后交给渲染层
   ipcMain.handle(

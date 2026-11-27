@@ -14,7 +14,11 @@ import type {
   LoreAISettingsMutation
 } from '../utils/lore-ai'
 import type { LoreAvatarResult } from '../utils/lore-avatar'
-import type { AIWritingRequest, AIWritingResult } from '../utils/ai-writing'
+import type {
+  AIWritingStreamEvent,
+  AIWritingStreamRequest,
+  AIWritingStreamStartResult
+} from '../utils/ai-writing'
 
 export interface IElectronWindowAPI {
   getDirectoryTree: (directoryPath: string) => Promise<TreeDataNode | undefined>
@@ -30,8 +34,10 @@ export interface IElectronWindowAPI {
   updateLoreAISettings: (mutation: LoreAISettingsMutation) => Promise<LoreAISaveSettingsResult>
   extractLoreWithAI: (request: LoreAIExtractRequest) => Promise<LoreAIExtractResult>
   completeLoreWithAI: (request: LoreAICompleteRequest) => Promise<LoreAICompleteResult>
-  // AI 写作：按选区与上下文生成正文
-  generateWritingWithAI: (request: AIWritingRequest) => Promise<AIWritingResult>
+  // AI 写作：流式生成、取消与事件订阅
+  startWritingStream: (request: AIWritingStreamRequest) => Promise<AIWritingStreamStartResult>
+  cancelWritingStream: (requestId: string) => Promise<void>
+  onWritingStreamEvent: (callback: (event: AIWritingStreamEvent) => void) => () => void
   openDirectoryDialog: () => Promise<string | undefined>
   createDirectory: (parentPath: string, dirName: string) => Promise<string | undefined>
   createFile: (parentPath: string, fileName: string, content?: string) => Promise<string | undefined>
@@ -104,9 +110,22 @@ const api: IElectronWindowAPI = {
   completeLoreWithAI: (request: LoreAICompleteRequest): Promise<LoreAICompleteResult> => {
     return ipcRenderer.invoke(channels.LORE_AI_COMPLETE, request)
   },
-  // AI 写作：结果返回渲染层预览，确认后才写入正文
-  generateWritingWithAI: (request: AIWritingRequest): Promise<AIWritingResult> => {
-    return ipcRenderer.invoke(channels.AI_WRITING_GENERATE, request)
+  // AI 写作：开始流式生成，返回是否受理；内容通过事件推送
+  startWritingStream: (request: AIWritingStreamRequest): Promise<AIWritingStreamStartResult> => {
+    return ipcRenderer.invoke(channels.AI_WRITING_STREAM, request)
+  },
+  // AI 写作：请求停止生成
+  cancelWritingStream: (requestId: string): Promise<void> => {
+    return ipcRenderer.invoke(channels.AI_WRITING_CANCEL, requestId)
+  },
+  // 订阅写作流事件，返回取消订阅函数
+  onWritingStreamEvent: (callback: (event: AIWritingStreamEvent) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, payload: AIWritingStreamEvent): void =>
+      callback(payload)
+    ipcRenderer.on(channels.AI_WRITING_STREAM_EVENT, listener)
+    return (): void => {
+      ipcRenderer.removeListener(channels.AI_WRITING_STREAM_EVENT, listener)
+    }
   },
   // 打开目录选择对话框
   openDirectoryDialog: (): Promise<string | undefined> => {

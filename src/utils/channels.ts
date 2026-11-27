@@ -15,6 +15,8 @@ export const channels = {
   LORE_AI_EXTRACT: 'lore-ai-extract',
   // AI 补全单个设定：别名 / 简介 / 详情
   LORE_AI_COMPLETE: 'lore-ai-complete',
-  // AI 写作：按编辑器选区与上下文生成续写/改写结果
-  AI_WRITING_GENERATE: 'ai-writing-generate'
+  // AI 写作：流式聊天生成、取消与主进程事件推送
+  AI_WRITING_STREAM: 'ai-writing-stream',
+  AI_WRITING_CANCEL: 'ai-writing-cancel',
+  AI_WRITING_STREAM_EVENT: 'ai-writing-stream-event'
 }
