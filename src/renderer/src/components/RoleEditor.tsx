@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from 'react'
+import { JSX, useState, useEffect, useMemo } from 'react'
 import {
   Form,
   Input,
@@ -12,7 +12,6 @@ import {
   Select,
   Popconfirm,
   Tooltip,
-  List,
   Empty
 } from 'antd'
 import {
@@ -139,12 +138,6 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   const handleUpdateAttributeValue = async (index: number, value: string): Promise<void> => {
     const newAttributes = [...role.attributes]
     newAttributes[index] = { ...newAttributes[index], value }
-    await handleUpdateAttributes(newAttributes)
-  }
-
-  // 删除属性
-  const handleDeleteAttribute = async (index: number): Promise<void> => {
-    const newAttributes = role.attributes.filter((_, i) => i !== index)
     await handleUpdateAttributes(newAttributes)
   }
 
@@ -327,13 +320,13 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
         </div>
       </div>
 
-      {/* 右侧编辑区 */}
-      <div className='flex-1 overflow-y-auto max-h-full'>
-        <div className='p-6'>
-          <div className='max-w-4xl mx-auto'>
-            {/* 简历样式头部 */}
+      {/* 右侧编辑区：宽度随窗口自适应，不再固定限宽居中 */}
+      <div className='flex-1 min-w-0 overflow-y-auto max-h-full'>
+        <div className='w-full p-4 xl:p-6'>
+          <div className='w-full'>
+            {/* 简历样式头部：宽屏左右排列，窄屏自动改为上下排列 */}
             <Card className='mb-4 shadow-sm'>
-              <div className='flex gap-6'>
+              <div className='flex flex-col gap-4 xl:flex-row xl:gap-6'>
                 {/* 头像 */}
                 <Avatar
                   novelPath={props.rolePath}
@@ -349,17 +342,19 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
                 {/* 基本信息 */}
                 <div className='flex-1'>
                   <Form form={form} layout='vertical' className='mb-0'>
-                    <div className='flex gap-4'>
-                      <Form.Item name='name' label='姓名' className='flex-1 mb-2' rules={[{ required: true }]}>
+                    {/* 姓名/编码：窄屏上下堆叠，宽屏左右排列 */}
+                    <div className='grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_10rem]'>
+                      <Form.Item name='name' label='姓名' className='mb-2 min-w-0' rules={[{ required: true }]}>
                         <Input placeholder='请输入角色姓名' size='large' />
                       </Form.Item>
-                      <Form.Item name='code' label='编码' className='w-40 mb-2'>
+                      <Form.Item name='code' label='编码' className='mb-2'>
                         <Input placeholder='自定义编码' />
                       </Form.Item>
                     </div>
 
-                    <div className='flex gap-4'>
-                      <Form.Item name='gender' label='性别' className='w-32 mb-2'>
+                    {/* 性别/生日：同样按可用宽度自动换列 */}
+                    <div className='grid grid-cols-1 gap-4 lg:grid-cols-[8rem_minmax(0,1fr)]'>
+                      <Form.Item name='gender' label='性别' className='mb-2'>
                         <Select
                           placeholder='选择性别'
                           allowClear
@@ -370,7 +365,7 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
                           ]}
                         />
                       </Form.Item>
-                      <Form.Item name='birthday' label='生日' className='flex-1 mb-2'>
+                      <Form.Item name='birthday' label='生日' className='mb-2 min-w-0'>
                         <Input placeholder='如: 1999-01-01 或 1999年1月' />
                       </Form.Item>
                     </div>
@@ -434,7 +429,8 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
                   请在角色设置中配置全局属性列表
                 </div>
               ) : (
-                <div className='grid grid-cols-2 gap-4'>
+                // 属性网格：宽屏两列，窄屏一列，避免固定列数被挤压
+                <div className='grid grid-cols-1 gap-4 xl:grid-cols-2'>
                   {globalAttributes.map((attrDef, index) => {
                     const attrName = attrDef.split(':')[0]
                     const attrUnit = attrDef.split(':')[1] || ''
@@ -502,7 +498,7 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
                         className='object-cover rounded'
                         style={{ objectFit: 'cover' }}
                       />
-                      <div className='absolute inset-0 bg-black bg-opacity-50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center rounded'>
+                      <div className='absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center rounded'>
                         <span className='text-white text-sm mb-2'>{img.name}</span>
                         <Popconfirm
                           title='确定删除这张图片?'

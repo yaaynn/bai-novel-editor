@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import { Image } from 'antd'
 import { UserOutlined, ManOutlined, WomanOutlined, QuestionOutlined } from '@ant-design/icons'
 import { Role } from '../types/role'
@@ -56,7 +56,7 @@ export const RoleCard = (props: RoleCardProps): JSX.Element => {
       onClick={onClick}
     >
       {/* 头像 */}
-      <div className='flex-shrink-0'>
+      <div className='shrink-0'>
         <div className='w-16 h-20 border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center'>
           {avatarUrl ? (
             <Image

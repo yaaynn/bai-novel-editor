@@ -4,6 +4,8 @@ import mitt, { Emitter } from 'mitt'
 import { message, Modal, TreeDataNode } from 'antd'
 import { HookAPI } from 'antd/es/modal/useModal'
 import { MessageInstance } from 'antd/es/message/interface'
+// 导出格式类型（与主进程导出逻辑共用）
+import type { ExportFormat } from '../../../utils/novel-export'
 
 export type BusEvents = {
   'explorer:file:click': TreeDataNode
@@ -11,6 +13,15 @@ export type BusEvents = {
   'top-toolbar:window:open': { key: string; name: string }
   'editor-activate:append': string
   'editor-activate-key:change': string
+  // 顶部菜单命令：新建小说 / 关闭当前标签页 / 保存当前章节 / 导出当前小说 / 重新加载
+  'menu:new-novel': void
+  'menu:close-tab': void
+  'menu:save': void
+  'menu:export': ExportFormat
+  'menu:export-picker': void
+  'menu:reload': void
+  // 打开设定库：type 为空表示打开全部，否则定位到对应类型
+  'lore:open': { type?: string }
 }
 // 创建一个 Context
 const CoreContext = createContext<CoreProviderType | undefined>(void 0)
@@ -45,7 +56,6 @@ type Action = { type: 'SET_ACTIVATE_EDITOR_KEY' | 'LOGOUT'; payload?: string }
 
 // 定义一个 reducer 函数
 const reducer = (state: CoreState, action: Action): CoreState => {
-  debugger
   switch (action.type) {
     case 'SET_ACTIVATE_EDITOR_KEY':
       return {

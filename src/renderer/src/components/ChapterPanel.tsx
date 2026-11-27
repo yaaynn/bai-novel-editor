@@ -1,18 +1,14 @@
-import { useEffect, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import {
   BookOutlined,
   PlusOutlined,
   DeleteOutlined,
   EditOutlined,
-  LeftOutlined,
-  RightOutlined,
   LoadingOutlined,
   SettingOutlined,
   ReloadOutlined,
   FolderOutlined,
-  FileOutlined,
-  CaretDownOutlined,
-  CaretRightOutlined
+  FileOutlined
 } from '@ant-design/icons'
 import { Input, Button, Tooltip, message, Dropdown, Collapse, Modal } from 'antd'
 import type { MenuProps } from 'antd'
@@ -244,26 +240,6 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
     }
   }
 
-  // 移动章节
-  const handleMoveChapter = async (
-    fromVolumeIndex: number,
-    fromChapterIndex: number,
-    toVolumeIndex: number,
-    toChapterIndex: number
-  ): Promise<void> => {
-    if (!chapterData) return
-    const updatedData = { ...chapterData }
-    updatedData.volumes = [...updatedData.volumes!]
-
-    const [moved] = updatedData.volumes[fromVolumeIndex].chapters.splice(fromChapterIndex, 1)
-    updatedData.volumes[toVolumeIndex].chapters.splice(toChapterIndex, 0, moved)
-
-    const success = await saveChapterData(updatedData)
-    if (success) {
-      message.success('章节移动成功')
-    }
-  }
-
   // 获取卷的右键菜单
   const getVolumeMenuItems = (volumeIndex: number): MenuProps['items'] => [
     {
@@ -313,58 +289,6 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
       globalIndex += chapterData?.volumes?.[i]?.chapters.length || 0
     }
     return globalIndex + chapterIndex
-  }
-
-  // 渲染章节项
-  const renderChapterItem = (chapter: ChapterInfo, chapterIndex: number, volumeIndex: number): JSX.Element => {
-    const globalIndex = getGlobalChapterIndex(volumeIndex, chapterIndex)
-    const isSelected = globalIndex === props.currentChapterIndex
-
-    return (
-      <Dropdown key={chapter.id} menu={{ items: getChapterMenuItems(chapterIndex, volumeIndex) }} trigger={['contextMenu']}>
-        <div
-          className={`px-4 py-2 cursor-pointer hover:bg-gray-50 transition-colors flex items-center gap-2 ${
-            isSelected ? 'bg-cyan-50 text-cyan-600' : ''
-          }`}
-          onClick={() => props.onSelectChapter(globalIndex, chapter, volumeIndex)}
-        >
-          <FileOutlined className='text-gray-400' />
-          <span className='flex-1'>{chapter.title}</span>
-        </div>
-      </Dropdown>
-    )
-  }
-
-  // 渲染卷
-  const renderVolume = (volume: VolumeInfo, volumeIndex: number): JSX.Element => {
-    return (
-      <Collapse
-        key={volume.id}
-        className='border-0'
-        expandIcon={({ isActive }) => isActive ? <CaretDownOutlined /> : <CaretRightOutlined />}
-        items={[{
-          key: volume.id,
-          label: (
-            <Dropdown menu={{ items: getVolumeMenuItems(volumeIndex) }} trigger={['contextMenu']}>
-              <div className='flex items-center gap-2' onContextMenu={(e) => e.stopPropagation()}>
-                <FolderOutlined className='text-blue-500' />
-                <span className='font-medium'>{volume.title}</span>
-                <span className='text-xs text-gray-400'>({volume.chapters.length})</span>
-              </div>
-            </Dropdown>
-          ),
-          children: (
-            <div className='pl-4'>
-              {volume.chapters.length === 0 ? (
-                <div className='text-gray-400 text-sm py-2 px-4'>暂无章节</div>
-              ) : (
-                volume.chapters.map((chapter, idx) => renderChapterItem(chapter, idx, volumeIndex))
-              )}
-            </div>
-          )
-        }]}
-      />
-    )
   }
 
   if (isLoading) {

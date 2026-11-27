@@ -18,7 +18,7 @@ export interface EditorProps {
 export const Editor = (props: EditorProps): JSX.Element => {
   const { core } = useCore()
 
-  const vditor = useRef<Vditor>()
+  const vditor = useRef<Vditor | null>(null)
 
   const vditorRef = useRef<HTMLDivElement>(null)
 
@@ -62,9 +62,9 @@ export const Editor = (props: EditorProps): JSX.Element => {
     console.log('vditor', vditor)
   }
 
-  // 监听 Ctrl+s
+  // 监听 Ctrl+S / Cmd+S 保存
   function keyDownKeyBoard(event: KeyboardEvent): void {
-    if (event.ctrlKey && event.key === 's') {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
       event.preventDefault()
       const content = vditor.current?.getValue() ?? ''
       doSaveFile(content)
@@ -89,7 +89,8 @@ export const Editor = (props: EditorProps): JSX.Element => {
   useEffect(() => {
     if (vditorRef) {
       const $vditor = new Vditor(elementId, {
-        cdn: `${window.location.protocol}//${window.location.hostname}:${window.location.port}/`,
+        // 打包后页面以 file:// 加载，使用相对路径读取随应用发布的 dist 资源；开发时使用 dev server 源
+        cdn: window.location.protocol === 'file:' ? '.' : window.location.origin,
         height: '100%',
         counter: {
           enable: true
@@ -133,7 +134,7 @@ export const Editor = (props: EditorProps): JSX.Element => {
 
       // 释放vditor
       vditor.current?.destroy()
-      vditor.current = void 0
+      vditor.current = null
     }
   }, [])
   return (

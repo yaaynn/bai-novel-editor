@@ -1,5 +1,6 @@
 import {
   DownOutlined,
+  FolderOutlined,
   FolderOpenOutlined,
   LoadingOutlined,
   SwapOutlined,
@@ -12,7 +13,7 @@ import {
   BookOutlined
 } from '@ant-design/icons'
 import Tree from 'antd/es/tree/Tree'
-import { JSX, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import { Spin, TreeDataNode, Tooltip, message, Modal, Input, TreeProps } from 'antd'
 import { useCore } from '../providers/CoreProvider'
 import { ContextMenu } from './ContextMenu'
@@ -30,6 +31,15 @@ export const FILE_TYPES = {
 } as const
 
 export type FileType = keyof typeof FILE_TYPES
+
+/** 文件类型与设定库类型的对应关系；点击图例时打开对应分类 */
+const LORE_TYPE_BY_FILE_TYPE: Partial<Record<FileType, string>> = {
+  role: 'character',
+  scene: 'scene',
+  item: 'equipment',
+  skill: 'skill',
+  faction: 'faction'
+}
 
 // 系统文件和文件夹列表（会被过滤不显示）
 const SYSTEM_FILES = new Set([
@@ -127,6 +137,32 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   })
   const [newFileName, setNewFileName] = useState('')
   const [isLoading, setIsLoading] = useState(false)
+  // 当前展开的文件夹 key：用于在打开/收起时切换文件夹图标
+  const [expandedKeys, setExpandedKeys] = useState<string[]>([])
+
+  // 顶部菜单“文件 > 新建小说”：没有右键目标时默认在工作区根目录创建
+  useEffect(() => {
+    const handleMenuNewNovel = (): void => {
+      if (!props.workspacePath) {
+        message.warning('请先打开工作区')
+        return
+      }
+
+      // 复用右键菜单的新建流程，把目标节点指向工作区根目录
+      setContextMenu({
+        visible: false,
+        position: { x: 0, y: 0 },
+        targetNode: { key: props.workspacePath, title: '工作区', isLeaf: false }
+      })
+      setNewFileModal({ visible: true, type: 'novel' })
+      setNewFileName('')
+    }
+
+    core.bus.on('menu:new-novel', handleMenuNewNovel)
+    return (): void => {
+      core.bus.off('menu:new-novel', handleMenuNewNovel)
+    }
+  }, [core, props.workspacePath])
 
   // 获取目标路径（如果是文件则用父目录，如果是文件夹则用该目录）
   const getTargetPath = (node: ExplorerTreeNode): string => {
@@ -387,9 +423,14 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           </div>
         )
       }
+      const isExpanded = expandedKeys.includes(String(nodeData.key))
       return (
         <div className='flex items-center gap-2'>
-          <FolderOpenOutlined className='text-yellow-500' />
+          {isExpanded ? (
+            <FolderOpenOutlined className='text-yellow-500' />
+          ) : (
+            <FolderOutlined className='text-yellow-500' />
+          )}
           <span>{title}</span>
         </div>
       )
@@ -472,7 +513,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   return (
-    <div className={'w-full h-full relative box-border mb-1'}>
+    <div className={'w-full h-full relative box-border mb-1 flex flex-col'}>
       {/* 右键菜单 */}
       <ContextMenu
         visible={contextMenu.visible}
@@ -494,7 +535,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </ContextMenu>
 
       {/* 工作区头部 */}
-      <div className='pl-2 pt-1 pb-1 border-b border-gray-300 bg-gray-200 flex items-center justify-between'>
+      <div className='pl-2 pt-1 pb-1 border-b border-gray-300 bg-gray-200 flex items-center justify-between shrink-0'>
         <div className='flex items-center overflow-hidden'>
           <span className='font-semibold text-gray-700 shrink-0'>资源管理器</span>
           {props.workspacePath && (
@@ -513,25 +554,29 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         </Tooltip>
       </div>
 
-      {/* 文件类型图例 */}
-      <div className='px-2 py-1 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-2 text-xs'>
-        {Object.entries(FILE_TYPES).map(([type, config]) => (
-          <span key={type} className='flex items-center gap-1 text-gray-600'>
-            <span style={{ color: config.color }}>{config.icon}</span>
-            <span>{config.label}</span>
-          </span>
-        ))}
-        <span className='flex items-center gap-1 text-gray-600'>
-          <FolderOpenOutlined className='text-yellow-500' />
-          <span>文件夹</span>
-        </span>
+      {/* 设定类型入口：只保留可点击进入设定库的类型，不再展示小说/文件夹图例 */}
+      <div className='px-2 py-1 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-2 text-xs shrink-0'>
+        {Object.entries(FILE_TYPES).map(([type, config]) => {
+          const loreType = LORE_TYPE_BY_FILE_TYPE[type as FileType]
+          // 小说类型没有对应的设定库分类，不再作为入口展示
+          if (!loreType) return null
+          return (
+            <Tooltip key={type} title={`打开设定库 · ${config.label}`}>
+              <button
+                type='button'
+                className='flex items-center gap-1 px-1 -mx-0.5 rounded text-gray-600 hover:bg-gray-200 transition-colors'
+                onClick={() => core.bus.emit('lore:open', { type: loreType })}
+              >
+                <span style={{ color: config.color }}>{config.icon}</span>
+                <span>{config.label}</span>
+              </button>
+            </Tooltip>
+          )
+        })}
       </div>
 
-      {/* 文件树 */}
-      <div
-        className={'absolute left-0 bottom-0 right-0 box-border pt-1 pb-1 overflow-auto'}
-        style={{ top: '65px' }}
-      >
+      {/* 文件树：使用 flex 自适应剩余高度，图例换行时自动下移，避免遮挡 */}
+      <div className={'flex-1 min-h-0 box-border pt-1 pb-1 overflow-auto'}>
         {!props.fileTreeDataNode || props.fileTreeDataNode.length == 0 ? (
           <div className={'h-full w-full flex justify-center items-center bg-gray-100'}>
             <Spin indicator={<LoadingOutlined spin />} size='large' />
@@ -540,10 +585,12 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           <Tree
             className={'w-full'}
             showLine
-            switcherIcon={<DownOutlined />}
+            // 展开时箭头向下，收起时向右，避免图标状态不变
+            switcherIcon={({ expanded }) => <DownOutlined rotate={expanded ? 0 : -90} />}
             treeData={props.fileTreeDataNode}
             onSelect={handleSelect}
             onRightClick={handleRightClick}
+            onExpand={(keys) => setExpandedKeys(keys.map(String))}
             titleRender={customTitleRender}
           />
         )}

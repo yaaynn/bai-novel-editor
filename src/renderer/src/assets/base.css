@@ -1,6 +1,25 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind 4：CSS-first 入口；继续复用根目录的 v3 配置文件（含 darkMode: selector） */
+@import 'tailwindcss';
+@config '../../../../tailwind.config.js';
+
+/*
+ * AI 设置界面的语义色 token。
+ * 说明：只在 AI 配置相关组件中使用（bg-ai-surface / border-ai-border 等），
+ * 不改变现有界面的全局配色。
+ */
+@theme {
+  --color-ai-surface: #f8fafc;
+  --color-ai-surface-muted: #f1f5f9;
+  --color-ai-border: #e2e8f0;
+  --color-ai-text: #334155;
+  --color-ai-text-strong: #1e293b;
+  --color-ai-muted: #64748b;
+  --color-ai-primary: #6366f1;
+  --color-ai-primary-soft: #eef2ff;
+  --color-ai-success: #059669;
+  --color-ai-warning: #d97706;
+  --color-ai-danger: #dc2626;
+}
 
 @font-face {
   font-family: '得意黑';

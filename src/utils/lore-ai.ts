@@ -1,0 +1,175 @@
+/**
+ * AI 设定提取的共享类型与常量。
+ * 主进程负责调用模型，渲染层只拿候选结果，不接触 API Key。
+ */
+
+/**
+ * AI 任务类型：
+ * - extract：章节提取（文本长、较重）
+ * - complete：设定补全（单条、较轻）
+ * - writing：正文写作（续写/润色等，使用编辑器选区）
+ */
+export type LoreAITask = 'extract' | 'complete' | 'writing'
+
+/** 配置档位：用于区分免费 / 经济 / 高性能模型，方便按任务挑选 */
+export type LoreAIProfileTier = 'free' | 'economy' | 'premium'
+
+/** 任务中文名：界面选择配置时展示 */
+export const LORE_AI_TASK_LABELS: Record<LoreAITask, string> = {
+  extract: '章节提取',
+  complete: '设定补全',
+  writing: 'AI 写作'
+}
+
+/** 档位中文名 */
+export const LORE_AI_TIER_LABELS: Record<LoreAIProfileTier, string> = {
+  free: '免费',
+  economy: '经济',
+  premium: '高性能'
+}
+
+/** 渲染层可见的 AI 配置（不包含密钥明文） */
+export interface LoreAIProfile {
+  id: string
+  name: string
+  baseUrl: string
+  model: string
+  /** 来源预设 id；用户手动填写时为空 */
+  presetId?: string
+  tier: LoreAIProfileTier
+  /** 是否已经保存过 API Key；本地服务可以为 false */
+  hasApiKey: boolean
+}
+
+/** 提示词版本：内置版本只读，用户可在其基础上复制新版本 */
+export interface LoreAIPromptVersion {
+  id: string
+  name: string
+  content: string
+  /** 内置版本不可编辑、不可删除 */
+  builtIn: boolean
+  updatedAt: number
+}
+
+/** 单个任务的提示词版本集合 */
+export interface LoreAIPromptTask {
+  versions: LoreAIPromptVersion[]
+  /** 当前使用的版本 id */
+  defaultId: string
+}
+
+/** 完整 AI 设置（version 固定为 3） */
+export interface LoreAISettings {
+  version: 3
+  profiles: LoreAIProfile[]
+  /** 每个任务默认使用的配置 id；null 表示未选择 */
+  defaults: Record<LoreAITask, string | null>
+  prompts: Record<LoreAITask, LoreAIPromptTask>
+}
+
+/** 保存/更新配置的输入 */
+export interface LoreAIProfileInput {
+  /** 为空表示新增配置 */
+  id?: string
+  name: string
+  baseUrl: string
+  model: string
+  presetId?: string
+  tier: LoreAIProfileTier
+  /** 新输入的密钥；留空表示保持原密钥 */
+  apiKey?: string
+  /** 清除已保存的密钥 */
+  clearApiKey?: boolean
+}
+
+/** 保存/更新提示词版本的输入 */
+export interface LoreAIPromptInput {
+  /** 为空表示新增版本 */
+  id?: string
+  name: string
+  content: string
+}
+
+/**
+ * 设置变更操作：配置与提示词的增删改都通过同一次保存落盘，
+ * 主进程完成校验后返回最新设置，界面无需自己维护索引。
+ */
+export type LoreAISettingsMutation =
+  | { type: 'save-profile'; profile: LoreAIProfileInput }
+  | { type: 'delete-profile'; profileId: string }
+  | { type: 'set-default-profile'; task: LoreAITask; profileId: string | null }
+  | { type: 'save-prompt'; task: LoreAITask; prompt: LoreAIPromptInput }
+  | { type: 'delete-prompt'; task: LoreAITask; versionId: string }
+  | { type: 'set-default-prompt'; task: LoreAITask; versionId: string }
+
+/** 保存设置的结果；成功后返回最新完整设置 */
+export interface LoreAISaveSettingsResult {
+  success: boolean
+  error?: string
+  settings?: LoreAISettings
+}
+
+/** AI 返回的设定候选 */
+export interface LoreAICandidate {
+  name: string
+  /** 映射后的类型 key；无法判断时为空字符串，由界面选择 */
+  typeKey: string
+  aliases: string[]
+  summary: string
+  description: string
+}
+
+/** 提取请求：章节文本 + 已有设定名称（用于去重） */
+export interface LoreAIExtractRequest {
+  text: string
+  existingNames: string[]
+}
+
+export interface LoreAIExtractResult {
+  success: boolean
+  error?: string
+  candidates?: LoreAICandidate[]
+}
+
+/** 单次提取的最大文本长度，避免超出模型上下文 */
+export const LORE_AI_MAX_TEXT_LENGTH = 24000
+
+/** AI 补全请求：基于已有设定信息补全别名、简介与详情 */
+export interface LoreAICompleteRequest {
+  name: string
+  /** 类型中文名，帮助模型理解设定性质 */
+  typeLabel: string
+  aliases: string[]
+  summary: string
+  description: string
+  /** 其它设定已有的名称与别名：用于过滤会产生冲突的别名建议 */
+  existingTerms: string[]
+}
+
+/** AI 补全建议 */
+export interface LoreAICompleteProposal {
+  aliases: string[]
+  summary: string
+  description: string
+}
+
+export interface LoreAICompleteResult {
+  success: boolean
+  error?: string
+  proposal?: LoreAICompleteProposal
+}
+
+/** 别名数量上限，避免建议过多干扰写作提示 */
+export const LORE_AI_COMPLETE_MAX_ALIASES = 8
+
+/** 一句话简介长度上限 */
+export const LORE_AI_COMPLETE_MAX_SUMMARY_LENGTH = 80
+
+/** 详情长度上限，避免一次写入过多内容 */
+export const LORE_AI_COMPLETE_MAX_DESCRIPTION_LENGTH = 2000
+
+/** 单个提示词版本的最大长度 */
+export const LORE_AI_PROMPT_MAX_LENGTH = 8000
+
+/** 每个任务最多保留的提示词版本数 */
+export const LORE_AI_PROMPT_MAX_VERSIONS = 50

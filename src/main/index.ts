@@ -1,14 +1,128 @@
-import { app, shell, BrowserWindow, ipcMain, dialog } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
+import type { MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { channels } from '../utils/channels'
+import {
+  appMenus,
+  AppMenuKeys,
+  APP_DISPLAY_NAME,
+  type AppMenuItem
+} from '../utils/app-menus'
+import { exportNovel } from './exporter'
+import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
+import { LORE_FILE_NAME, type LoreFile } from '../utils/lore'
+import {
+  completeLoreEntity,
+  extractLoreCandidates,
+  generateAIWriting,
+  getLoreAISettings,
+  updateLoreAISettings
+} from './lore-ai'
+import type { LoreAICompleteRequest, LoreAIExtractRequest, LoreAISettingsMutation } from '../utils/lore-ai'
+import type { AIWritingRequest } from '../utils/ai-writing'
+import { readLoreAvatar } from './lore-avatar'
+import type { LoreAvatarRequest } from '../utils/lore-avatar'
 import * as fs from 'node:fs'
-import { TreeDataNode } from 'antd'
 import * as path from 'node:path'
-import chokidar from 'chokidar'
+import chokidar, { type FSWatcher } from 'chokidar'
+
+/**
+ * 主进程侧的文件树节点类型。
+ * 主进程不依赖 antd（渲染层 UI 库），这里定义结构兼容的最小类型，
+ * 并额外承载 isChapterFolder 标记供渲染层判断章节文件夹。
+ */
+interface FileTreeDataNode {
+  title: string
+  key: string
+  isLeaf?: boolean
+  /** 是否为章节文件夹（含 .chapter 文件） */
+  isChapterFolder?: boolean
+  children?: FileTreeDataNode[]
+}
+
+// 关窗保护：渲染层确认未保存内容处理完毕后，才允许窗口真正关闭
+let allowWindowClose = false
+// 记录本次关闭是否来自“退出应用”（菜单退出 / Cmd+Q），关闭窗口后需要继续退出
+let quitRequested = false
+
+/**
+ * 把共享菜单配置转换为 macOS 原生菜单。
+ * 业务菜单项通过 IPC 交给渲染层，复用界面菜单同一套命令处理逻辑；
+ * 编辑类系统角色（撤销/复制/粘贴等）由 Electron/Main 直接处理。
+ */
+function buildApplicationMenu(): Menu {
+  // 向当前窗口发送菜单命令；窗口不存在时忽略（应用菜单里的系统项仍可用）
+  const sendMenuCommand = (key: string): void => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    win?.webContents.send('app:menu-command', key)
+  }
+
+  // 单个共享菜单项转换为 Electron 原生菜单项
+  const toNativeItem = (item: AppMenuItem): MenuItemConstructorOptions => {
+    if (item.type === 'separator') {
+      return { type: 'separator' }
+    }
+
+    // 系统角色交给 Electron 原生处理，保证输入框内撤销/复制/粘贴等能力正常
+    if (item.role) {
+      return {
+        label: item.label,
+        role: item.role as MenuItemConstructorOptions['role']
+      }
+    }
+
+    // 退出走主进程 app.quit()，这样没有窗口时也能正常退出（仍会触发未保存保护）
+    if (item.key === AppMenuKeys.quit) {
+      return {
+        label: item.label,
+        accelerator: item.accelerator,
+        click: () => app.quit()
+      }
+    }
+
+    return {
+      label: item.label,
+      accelerator: item.accelerator,
+      click: () => sendMenuCommand(item.key)
+    }
+  }
+
+  const template: MenuItemConstructorOptions[] = [
+    // macOS 应用菜单：关于、服务、隐藏、退出等系统标准位置
+    {
+      label: APP_DISPLAY_NAME,
+      submenu: [
+        {
+          label: `关于 ${APP_DISPLAY_NAME}`,
+          click: () => sendMenuCommand(AppMenuKeys.about)
+        },
+        { type: 'separator' },
+        { role: 'services', label: '服务' },
+        { type: 'separator' },
+        { role: 'hide', label: `隐藏 ${APP_DISPLAY_NAME}` },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        { role: 'quit', label: `退出 ${APP_DISPLAY_NAME}` }
+      ]
+    },
+    ...appMenus.map((group) => ({
+      label: group.label,
+      submenu: group.children.map(toNativeItem)
+    }))
+  ]
+
+  return Menu.buildFromTemplate(template)
+}
 
 function createWindow(): void {
+  // 每次新建窗口都复位关窗保护状态：
+  // macOS 上关闭窗口后应用仍在运行，重新打开窗口时必须重新启用未保存保护
+  allowWindowClose = false
+  quitRequested = false
+
   // Create the browser window.
   const mainWindow = new BrowserWindow({
     width: 1366,
@@ -27,12 +141,23 @@ function createWindow(): void {
   }
   mainWindow.on('ready-to-show', () => {
     mainWindow.show()
-    mainWindow.setMenu(null)
+    // macOS 使用应用级原生菜单，窗口级菜单无效，这里只处理 Windows / Linux
+    if (process.platform !== 'darwin') {
+      mainWindow.setMenu(null)
+    }
   })
 
   mainWindow.webContents.setWindowOpenHandler((details) => {
     shell.openExternal(details.url)
     return { action: 'deny' }
+  })
+
+  // 关窗拦截：先通知渲染层检查未保存修改，由渲染层确认后再关闭
+  mainWindow.on('close', (event) => {
+    if (allowWindowClose) return
+    event.preventDefault()
+    // 带上来源，渲染层据此区分“关闭窗口”和“退出应用”的按钮文案
+    mainWindow.webContents.send('app:close-requested', 'window')
   })
 
   // HMR for renderer base on electron-vite cli.
@@ -61,6 +186,11 @@ app.whenReady().then(() => {
   // IPC test
   initialIpcMain()
 
+  // macOS 使用原生菜单栏，并与界面菜单共用同一份配置
+  if (process.platform === 'darwin') {
+    Menu.setApplicationMenu(buildApplicationMenu())
+  }
+
   createWindow()
 
   app.on('activate', function () {
@@ -77,6 +207,20 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit()
   }
+})
+
+// 退出应用前同样先让渲染层处理未保存修改（Cmd+Q / 菜单退出）
+app.on('before-quit', (event) => {
+  if (allowWindowClose) return
+
+  const windows = BrowserWindow.getAllWindows()
+  if (windows.length === 0) return
+
+  event.preventDefault()
+  quitRequested = true
+  windows.forEach((win) => {
+    win.webContents.send('app:close-requested', 'quit')
+  })
 })
 
 // In this file you can include the rest of your app"s specific main process
@@ -114,7 +258,10 @@ const SYSTEM_FILES = new Set([
   '__pycache__',
   'node_modules',
   '.npm',
-  '.yarn'
+  '.yarn',
+  // 设定库文件与写入临时文件（由设定库界面管理，不在文件树中显示）
+  '.lore',
+  '.lore.tmp'
 ])
 
 // 检查是否为系统文件
@@ -123,11 +270,11 @@ function isSystemFile(name: string): boolean {
 }
 
 // region 遍历目录
-async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefined> {
+async function traverseDirectory(directoryPath: string): Promise<FileTreeDataNode | undefined> {
   try {
-    // 获取当前目录的信息
-    const stats = fs.statSync(directoryPath)
-    let rootNode: TreeDataNode | undefined = undefined
+    // 获取当前目录的信息（异步 IO，避免阻塞主进程）
+    const stats = await fs.promises.stat(directoryPath)
+    let rootNode: FileTreeDataNode | undefined = undefined
 
     if (stats.isDirectory()) {
       rootNode = {
@@ -140,7 +287,7 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
     }
 
     // 读取目录中的所有文件和目录
-    const entries = fs.readdirSync(directoryPath, { withFileTypes: true })
+    const entries = await fs.promises.readdir(directoryPath, { withFileTypes: true })
 
     // 过滤系统文件
     const filteredEntries = entries.filter(entry => !isSystemFile(entry.name))
@@ -167,18 +314,10 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
 
       // 检查是否为目录
       if (entry.isDirectory()) {
-        // 递归调用自身以遍历子目录
+        // 递归调用自身以遍历子目录（递归内部已标记 isChapterFolder，无需重复读取）
         const childFileNodes = await traverseDirectory(fullPath)
 
         if (childFileNodes) {
-          // 标记章节文件夹
-          const entryEntries = fs.readdirSync(fullPath, { withFileTypes: true })
-          const isChapterFolder = entryEntries.some(
-            (e) => !e.isDirectory() && e.name === '.chapter'
-          )
-          if (isChapterFolder) {
-            childFileNodes.isChapterFolder = true
-          }
           rootNode?.children?.push(childFileNodes)
         }
       } else {
@@ -204,7 +343,15 @@ async function traverseDirectory(directoryPath): Promise<TreeDataNode | undefine
 }
 // endregion
 
-const watchDir = (dirPath): chokidar.FSWatcher => {
+// 当前工作区的目录监听器：全局只保留一个，切换工作区时关闭旧监听，避免监听器泄漏
+let directoryWatcher: FSWatcher | null = null
+
+const watchDir = (dirPath: string): FSWatcher => {
+  // 关闭上一次的监听器
+  if (directoryWatcher) {
+    directoryWatcher.close()
+  }
+
   const watcher = chokidar.watch(dirPath, {
     ignored: /(^|[/\\])\../, // 忽略 . 开头的文件和目录
     persistent: true
@@ -217,10 +364,9 @@ const watchDir = (dirPath): chokidar.FSWatcher => {
     .on('addDir', (path) => console.log(`Directory ${path} has been added`))
     .on('unlinkDir', (path) => console.log(`Directory ${path} has been removed`))
 
+  directoryWatcher = watcher
   return watcher
 }
-
-watchDir('./my-directory')
 
 function initialIpcMain(): void {
   ipcMain.on('ping', () => console.log('pong'))
@@ -242,7 +388,7 @@ function initialIpcMain(): void {
 
   ipcMain.handle(
     channels.GET_DIRECTORY_TREE,
-    async (_, directoryPath: string): Promise<TreeDataNode | undefined> => {
+    async (_, directoryPath: string): Promise<FileTreeDataNode | undefined> => {
       return await traverseDirectory(directoryPath)
     }
   )
@@ -257,6 +403,138 @@ function initialIpcMain(): void {
   )
   ipcMain.handle(channels.READ_FILE, async (_, filePath: string): Promise<string> => {
     return fs.readFileSync(filePath, 'utf8')
+  })
+
+  // 读取工作区共享的设定库文件；文件不存在时返回 null，由渲染层创建空设定库
+  ipcMain.handle(
+    channels.READ_LORE,
+    async (_, workspacePath: string): Promise<LoreFile | null> => {
+      const filePath = path.join(workspacePath, LORE_FILE_NAME)
+      try {
+        const content = await fs.promises.readFile(filePath, 'utf8')
+        // 兼容带 BOM 的 JSON 文件
+        return JSON.parse(content.replace(/^\uFEFF/, '')) as LoreFile
+      } catch (error) {
+        // 文件不存在属于正常情况；其他读取错误交给渲染层提示
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          console.error('读取设定库失败:', error)
+        }
+        return null
+      }
+    }
+  )
+
+  // 保存设定库：先写临时文件再重命名，避免写入中断导致 .lore 损坏
+  ipcMain.handle(
+    channels.SAVE_LORE,
+    async (_, workspacePath: string, lore: LoreFile): Promise<void> => {
+      const filePath = path.join(workspacePath, LORE_FILE_NAME)
+      const tempPath = `${filePath}.tmp`
+      await fs.promises.writeFile(tempPath, JSON.stringify(lore, null, 2), 'utf8')
+      await fs.promises.rename(tempPath, filePath)
+    }
+  )
+
+  // AI 设定提取：设置读取 / 配置与提示词的增删改 / 模型调用
+  ipcMain.handle(channels.LORE_AI_GET_SETTINGS, async () => {
+    return await getLoreAISettings()
+  })
+  ipcMain.handle(
+    channels.LORE_AI_SAVE_SETTINGS,
+    async (_, mutation: LoreAISettingsMutation) => {
+      return await updateLoreAISettings(mutation)
+    }
+  )
+  ipcMain.handle(
+    channels.LORE_AI_EXTRACT,
+    async (_, request: LoreAIExtractRequest) => {
+      return await extractLoreCandidates(request)
+    }
+  )
+
+  // AI 补全单个设定：返回别名/简介/详情建议，由渲染层审核后写回
+  ipcMain.handle(
+    channels.LORE_AI_COMPLETE,
+    async (_, request: LoreAICompleteRequest) => {
+      return await completeLoreEntity(request)
+    }
+  )
+
+  // AI 写作：按选区与上下文生成正文，结果先返回渲染层预览
+  ipcMain.handle(
+    channels.AI_WRITING_GENERATE,
+    async (_, request: AIWritingRequest) => {
+      return await generateAIWriting(request)
+    }
+  )
+
+  // 读取设定头像：仅允许工作区内的图片，转换为 data URL 后交给渲染层
+  ipcMain.handle(
+    channels.READ_LORE_AVATAR,
+    async (_, request: LoreAvatarRequest) => {
+      return await readLoreAvatar(request)
+    }
+  )
+
+  // 导出小说：弹保存对话框，按 Markdown / TXT / DOCX 生成并写盘
+  ipcMain.handle(
+    'export-novel',
+    async (event, payload: ExportNovelPayload): Promise<ExportResult> => {
+      // 以发起导出的窗口作为父窗口，保证保存对话框以模态方式显示
+      const parentWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined
+      return await exportNovel(payload, parentWindow)
+    }
+  )
+
+  // 窗口命令：供顶部“查看”菜单使用
+  ipcMain.handle(
+    'window-command',
+    (event, command: 'reload' | 'toggle-fullscreen' | 'toggle-devtools'): void => {
+      const win = BrowserWindow.fromWebContents(event.sender)
+      if (!win) return
+
+      switch (command) {
+        case 'reload':
+          win.reload()
+          break
+        case 'toggle-fullscreen':
+          win.setFullScreen(!win.isFullScreen())
+          break
+        case 'toggle-devtools':
+          win.webContents.toggleDevTools()
+          break
+      }
+    }
+  )
+
+  // 应用命令：退出与版本信息（供“文件/帮助”菜单使用）
+  ipcMain.handle(
+    'app-command',
+    async (_, command: 'quit' | 'version'): Promise<string | undefined> => {
+      if (command === 'version') {
+        return app.getVersion()
+      }
+      if (command === 'quit') {
+        app.quit()
+      }
+      return undefined
+    }
+  )
+
+  // 渲染层确认可以关闭窗口（未保存内容已处理）
+  ipcMain.handle('app:confirm-close', (event): void => {
+    allowWindowClose = true
+    if (quitRequested) {
+      // 来自退出流程：关闭窗口后继续退出应用
+      app.quit()
+    } else {
+      BrowserWindow.fromWebContents(event.sender)?.close()
+    }
+  })
+
+  // 渲染层取消关闭（用户选择留在应用）
+  ipcMain.handle('app:cancel-close', (): void => {
+    quitRequested = false
   })
 
   // 创建目录
@@ -393,6 +671,15 @@ function initialIpcMain(): void {
           name: novelName,
           description: '',
           author: '',
+          // 与渲染层 ChapterFile 结构保持一致：章节统一由卷（volumes）组织
+          volumes: [
+            {
+              id: `vol_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+              title: '第一卷',
+              chapters: []
+            }
+          ],
+          // 保留旧版扁平字段，兼容仍在使用 chapters 的历史代码
           chapters: []
         }
         const chapterFilePath = path.join(novelPath, '.chapter')

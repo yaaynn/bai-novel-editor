@@ -2,11 +2,36 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
 import { TreeDataNode } from 'antd'
 import { channels } from '../utils/channels'
+import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
+import type { LoreFile } from '../utils/lore'
+import type {
+  LoreAICompleteRequest,
+  LoreAICompleteResult,
+  LoreAIExtractRequest,
+  LoreAIExtractResult,
+  LoreAISaveSettingsResult,
+  LoreAISettings,
+  LoreAISettingsMutation
+} from '../utils/lore-ai'
+import type { LoreAvatarResult } from '../utils/lore-avatar'
+import type { AIWritingRequest, AIWritingResult } from '../utils/ai-writing'
 
 export interface IElectronWindowAPI {
   getDirectoryTree: (directoryPath: string) => Promise<TreeDataNode | undefined>
   saveFile: (filePath: string, content: string) => Promise<void>
   readFile: (filePath: string) => Promise<string>
+  // 设定库：读取/保存工作区根目录的 .lore 文件
+  readLore: (workspacePath: string) => Promise<LoreFile | null>
+  saveLore: (workspacePath: string, lore: LoreFile) => Promise<void>
+  // 设定头像：由主进程读取工作区图片并转 data URL
+  readLoreAvatar: (workspacePath: string, avatar: string) => Promise<LoreAvatarResult>
+  // AI 设定提取：读取设置 + 配置/提示词变更
+  getLoreAISettings: () => Promise<LoreAISettings>
+  updateLoreAISettings: (mutation: LoreAISettingsMutation) => Promise<LoreAISaveSettingsResult>
+  extractLoreWithAI: (request: LoreAIExtractRequest) => Promise<LoreAIExtractResult>
+  completeLoreWithAI: (request: LoreAICompleteRequest) => Promise<LoreAICompleteResult>
+  // AI 写作：按选区与上下文生成正文
+  generateWritingWithAI: (request: AIWritingRequest) => Promise<AIWritingResult>
   openDirectoryDialog: () => Promise<string | undefined>
   createDirectory: (parentPath: string, dirName: string) => Promise<string | undefined>
   createFile: (parentPath: string, fileName: string, content?: string) => Promise<string | undefined>
@@ -24,6 +49,20 @@ export interface IElectronWindowAPI {
   readChapters: (chapterInfos: { file: string; novelPath: string }[]) => Promise<{ file: string; content: string }[]>
   uploadCover: (novelPath: string, fileName: string, file: File) => Promise<string | false>
   readImageBase64: (novelPath: string, relativePath: string) => Promise<string | false>
+  // 导出小说
+  exportNovel: (payload: ExportNovelPayload) => Promise<ExportResult>
+  // 窗口命令：重新加载 / 切换全屏 / 开发者工具
+  windowCommand: (command: 'reload' | 'toggle-fullscreen' | 'toggle-devtools') => Promise<void>
+  // 应用命令：退出 / 获取版本号
+  appCommand: (command: 'quit' | 'version') => Promise<string | undefined>
+  // 关窗保护：监听主进程的关闭请求（含来源），返回取消监听函数
+  onCloseRequested: (callback: (reason: 'window' | 'quit') => void) => () => void
+  // macOS 原生菜单命令：主进程把菜单 key 转发给渲染层处理
+  onMenuCommand: (callback: (key: string) => void) => () => void
+  // 确认可以关闭窗口（未保存内容已处理）
+  confirmClose: () => Promise<void>
+  // 取消本次关闭（用户选择留在应用）
+  cancelClose: () => Promise<void>
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
@@ -36,6 +75,38 @@ const api: IElectronWindowAPI = {
   },
   readFile: (filePath: string): Promise<string> => {
     return ipcRenderer.invoke(channels.READ_FILE, filePath)
+  },
+  // 读取工作区共享设定库
+  readLore: (workspacePath: string): Promise<LoreFile | null> => {
+    return ipcRenderer.invoke(channels.READ_LORE, workspacePath)
+  },
+  // 保存工作区共享设定库
+  saveLore: (workspacePath: string, lore: LoreFile): Promise<void> => {
+    return ipcRenderer.invoke(channels.SAVE_LORE, workspacePath, lore)
+  },
+  // 读取设定头像（本地图片转 data URL）
+  readLoreAvatar: (workspacePath: string, avatar: string): Promise<LoreAvatarResult> => {
+    return ipcRenderer.invoke(channels.READ_LORE_AVATAR, { workspacePath, avatar })
+  },
+  // AI 设置（不含密钥明文）
+  getLoreAISettings: (): Promise<LoreAISettings> => {
+    return ipcRenderer.invoke(channels.LORE_AI_GET_SETTINGS)
+  },
+  // 提交配置/提示词变更，主进程校验后返回最新设置
+  updateLoreAISettings: (mutation: LoreAISettingsMutation): Promise<LoreAISaveSettingsResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_SAVE_SETTINGS, mutation)
+  },
+  // 从章节文本提取设定候选
+  extractLoreWithAI: (request: LoreAIExtractRequest): Promise<LoreAIExtractResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_EXTRACT, request)
+  },
+  // AI 补全单个设定（别名/简介/详情）
+  completeLoreWithAI: (request: LoreAICompleteRequest): Promise<LoreAICompleteResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_COMPLETE, request)
+  },
+  // AI 写作：结果返回渲染层预览，确认后才写入正文
+  generateWritingWithAI: (request: AIWritingRequest): Promise<AIWritingResult> => {
+    return ipcRenderer.invoke(channels.AI_WRITING_GENERATE, request)
   },
   // 打开目录选择对话框
   openDirectoryDialog: (): Promise<string | undefined> => {
@@ -102,6 +173,43 @@ const api: IElectronWindowAPI = {
   // 读取图片并返回 base64
   readImageBase64: (novelPath: string, relativePath: string): Promise<string | false> => {
     return ipcRenderer.invoke('read-image-base64', novelPath, relativePath)
+  },
+  // 导出小说（Markdown / TXT / DOCX）
+  exportNovel: (payload: ExportNovelPayload): Promise<ExportResult> => {
+    return ipcRenderer.invoke('export-novel', payload)
+  },
+  // 窗口命令
+  windowCommand: (command: 'reload' | 'toggle-fullscreen' | 'toggle-devtools'): Promise<void> => {
+    return ipcRenderer.invoke('window-command', command)
+  },
+  // 应用命令
+  appCommand: (command: 'quit' | 'version'): Promise<string | undefined> => {
+    return ipcRenderer.invoke('app-command', command)
+  },
+  // 监听主进程的关窗请求（区分关闭窗口 / 退出应用）
+  onCloseRequested: (callback: (reason: 'window' | 'quit') => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, reason: 'window' | 'quit'): void =>
+      callback(reason)
+    ipcRenderer.on('app:close-requested', listener)
+    return (): void => {
+      ipcRenderer.removeListener('app:close-requested', listener)
+    }
+  },
+  // 监听 macOS 原生菜单命令
+  onMenuCommand: (callback: (key: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, key: string): void => callback(key)
+    ipcRenderer.on('app:menu-command', listener)
+    return (): void => {
+      ipcRenderer.removeListener('app:menu-command', listener)
+    }
+  },
+  // 确认关闭窗口
+  confirmClose: (): Promise<void> => {
+    return ipcRenderer.invoke('app:confirm-close')
+  },
+  // 取消关闭窗口
+  cancelClose: (): Promise<void> => {
+    return ipcRenderer.invoke('app:cancel-close')
   }
 }
 

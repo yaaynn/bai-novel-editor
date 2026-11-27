@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import { Upload, Button, message, Image } from 'antd'
 import { UploadOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { UploadProps } from 'antd'

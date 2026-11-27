@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import {
   TeamOutlined,
   PlusOutlined,
@@ -9,9 +9,9 @@ import {
   CloseOutlined,
   UserOutlined
 } from '@ant-design/icons'
-import { Button, Tooltip, message, Input, Modal, Empty, Dropdown } from 'antd'
+import { Button, Tooltip, message, Input, Modal, Dropdown } from 'antd'
 import type { MenuProps } from 'antd'
-import { Role, RoleFile, createDefaultRole, generateRoleId } from '../types/role'
+import { Role, RoleFile, createDefaultRole } from '../types/role'
 import { RoleCard } from './RoleCard'
 
 interface RolePanelProps {
@@ -116,7 +116,7 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
   }
 
   // 重命名角色
-  const handleRenameRole = async (roleId: string): void => {
+  const handleRenameRole = (roleId: string): void => {
     const role = roleData?.roles.find(r => r.id === roleId)
     if (!role) return
     setEditingRoleId(roleId)

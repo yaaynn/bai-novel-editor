@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import { Modal, Form, Input, Button, Upload, message, Image, Space } from 'antd'
 import { UploadOutlined, SaveOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
@@ -13,7 +13,6 @@ interface NovelSettingsProps {
 
 export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
   const [form] = Form.useForm<ChapterFile>()
-  const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [coverUrl, setCoverUrl] = useState<string>('')
   const [coverFileName, setCoverFileName] = useState<string>('')
@@ -27,7 +26,6 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
   }, [props.open, props.chapterFilePath])
 
   const loadNovelData = async (): Promise<void> => {
-    setIsLoading(true)
     try {
       // 获取小说文件夹路径
       const path = props.chapterFilePath.replace('/.chapter', '')
@@ -58,8 +56,6 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
     } catch (error) {
       message.error('加载小说信息失败')
       console.error(error)
-    } finally {
-      setIsLoading(false)
     }
   }
 
@@ -69,13 +65,19 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
       const values = await form.validateFields()
       setIsSaving(true)
 
+      // 读取现有 .chapter 内容，保留 volumes / currentChapterId 等非表单字段，
+      // 避免保存设置时把章节结构覆盖为空
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      const raw = await window.api.readFile(props.chapterFilePath)
+      const existing = JSON.parse(raw) as ChapterFile
+
       const success = await props.onSave({
+        ...existing,
         name: values.name,
         description: values.description || '',
         author: values.author || '',
-        cover: coverFileName || '',
-        volumes: [],
-        chapters: []
+        cover: coverFileName || ''
       })
 
       if (success) {

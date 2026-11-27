@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Modal, Form, Input, Button, Space, List, message, Card, Typography } from 'antd'
+import { JSX, useEffect, useState } from 'react'
+import { Modal, Input, Button, Space, List, message, Card, Typography } from 'antd'
 import { PlusOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons'
 import { RoleFile, DEFAULT_ATTRIBUTES } from '../types/role'
 
@@ -14,12 +14,10 @@ interface RoleSettingsProps {
 
 export const RoleSettings = (props: RoleSettingsProps): JSX.Element => {
   const [roleData, setRoleData] = useState<RoleFile | null>(null)
-  const [isLoading, setIsLoading] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [newAttribute, setNewAttribute] = useState('')
   const [editingIndex, setEditingIndex] = useState<number | null>(null)
   const [editingValue, setEditingValue] = useState('')
-  const [rolePath, setRolePath] = useState('')
 
   useEffect(() => {
     if (props.open) {
@@ -28,11 +26,7 @@ export const RoleSettings = (props: RoleSettingsProps): JSX.Element => {
   }, [props.open, props.roleFilePath])
 
   const loadRoleData = async (): Promise<void> => {
-    setIsLoading(true)
     try {
-      const path = props.roleFilePath.replace('/.role', '')
-      setRolePath(path)
-
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
       const content = await window.api.readFile(props.roleFilePath)
@@ -41,8 +35,6 @@ export const RoleSettings = (props: RoleSettingsProps): JSX.Element => {
     } catch (error) {
       message.error('加载角色设置失败')
       console.error(error)
-    } finally {
-      setIsLoading(false)
     }
   }
 
