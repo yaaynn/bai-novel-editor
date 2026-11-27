@@ -1,4 +1,14 @@
-import { JSX, useState, useMemo, useRef, useImperativeHandle, forwardRef, useCallback, type Key } from 'react'
+import {
+  JSX,
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useImperativeHandle,
+  forwardRef,
+  useCallback,
+  type Key
+} from 'react'
 import { Input, Button, Empty, Tree, Dropdown, Modal, Select, message } from 'antd'
 import {
   SettingOutlined,
@@ -62,8 +72,15 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   const editorRef = useRef<NovelEditorHandle>(null)
   // 导出进行中状态：避免重复点击
   const [exporting, setExporting] = useState(false)
-  // 当前展开的卷：用于切换卷标题的文件夹图标
+  // 当前展开的卷：控制树展开状态并切换卷标题的文件夹图标
   const [expandedVolumeKeys, setExpandedVolumeKeys] = useState<string[]>([])
+
+  /** 切换单个卷的展开状态：点击卷标题与左侧箭头共用 */
+  const toggleVolume = (volumeId: string): void => {
+    setExpandedVolumeKeys((prev) =>
+      prev.includes(volumeId) ? prev.filter((id) => id !== volumeId) : [...prev, volumeId]
+    )
+  }
 
   // 章节 -> 所属卷 的映射，供树节点渲染与操作使用
   const volumeOfChapter = useMemo(() => {
@@ -83,6 +100,18 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     const lowerSearch = searchText.toLowerCase()
     return allChapters.filter((c) => c.title.toLowerCase().includes(lowerSearch))
   }, [props.chapterData, searchText])
+
+  // 搜索时自动展开包含匹配章节的卷，避免结果被折叠隐藏
+  useEffect(() => {
+    const keyword = searchText.trim()
+    if (!keyword) return
+    const matchedIds = new Set(filteredChapters.map((chapter) => chapter.id))
+    const volumeIds = props.chapterData.volumes
+      .filter((volume) => volume.chapters.some((chapter) => matchedIds.has(chapter.id)))
+      .map((volume) => volume.id)
+    if (volumeIds.length === 0) return
+    setExpandedVolumeKeys((prev) => Array.from(new Set([...prev, ...volumeIds])))
+  }, [searchText, filteredChapters, props.chapterData.volumes])
 
   // 获取当前选中的章节
   const currentChapter = useMemo(() => {
@@ -122,12 +151,18 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
 
   // 处理树节点选择
   const handleTreeSelect = (selectedKeys: Key[]): void => {
-    if (selectedKeys.length > 0) {
-      const chapterId = selectedKeys[0] as string
-      const chapter = getFlatChapterList(props.chapterData).find((c) => c.id === chapterId)
-      if (chapter) {
-        handleSelectChapter(chapter)
-      }
+    if (selectedKeys.length === 0) return
+    const key = String(selectedKeys[0])
+
+    // 点击卷标题：展开/收起，不改变当前编辑的章节
+    if (props.chapterData.volumes.some((volume) => volume.id === key)) {
+      toggleVolume(key)
+      return
+    }
+
+    const chapter = getFlatChapterList(props.chapterData).find((c) => c.id === key)
+    if (chapter) {
+      handleSelectChapter(chapter)
     }
   }
 
@@ -178,6 +213,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       data.currentChapterId = chapter.id
     })
 
+    // 自动展开所属卷，确保新章节在树中可见
+    setExpandedVolumeKeys((prev) =>
+      prev.includes(volumeId) ? prev : [...prev, volumeId]
+    )
     // 直接选中新建的章节
     setSelectedChapterId(chapter.id)
     props.onChapterSelect(chapter)
@@ -399,11 +438,15 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     setDialogLoading(true)
     try {
       switch (dialog.type) {
-        case 'newVolume':
+        case 'newVolume': {
+          // 先生成 id，创建后立即展开新卷
+          const volumeId = generateId('vol')
           updateChapterData((data) => {
-            data.volumes.push({ id: generateId('vol'), title, chapters: [] })
+            data.volumes.push({ id: volumeId, title, chapters: [] })
           })
+          setExpandedVolumeKeys((prev) => [...prev, volumeId])
           break
+        }
         case 'newChapter':
           await handleCreateChapter(dialog.volumeId, title)
           break
@@ -572,18 +615,16 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       .filter((volume) => !isSearching || volume.chapters.some((c) => visibleIds.has(c.id)))
       .map((volume) => ({
         key: volume.id,
-        selectable: false,
-        // 展开显示打开的文件夹，收起显示闭合文件夹
-        icon: expandedVolumeKeys.includes(volume.id) ? (
-          <FolderOpenOutlined className='text-yellow-500' />
-        ) : (
-          <FolderOutlined className='text-yellow-500' />
-        ),
         title: (
-          <div className='flex w-full min-w-0 items-center gap-1'>
+          <div className='my-0.5 flex w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-gray-50 px-2 py-1 transition-colors hover:bg-gray-100'>
+            {/* 文件夹图标与卷名放在同一行；开合由 CSS 跟随展开状态切换 */}
+            <span className='volume-folder-icon shrink-0'>
+              <FolderOutlined className='volume-folder-closed text-yellow-500' />
+              <FolderOpenOutlined className='volume-folder-open text-yellow-500' />
+            </span>
             <Dropdown trigger={['contextMenu']} menu={buildVolumeMenu(volume)}>
               <span className='min-w-0 flex-1 truncate select-none'>
-                {volume.title}
+                <span className='font-medium text-gray-700'>{volume.title}</span>
                 <span className='ml-1 text-xs text-gray-400'>({volume.chapters.length})</span>
               </span>
             </Dropdown>
@@ -600,30 +641,58 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             </Dropdown>
           </div>
         ),
-        children: volume.chapters
-          .filter((chapter) => visibleIds.has(chapter.id))
-          .map((chapter) => ({
-            key: chapter.id,
-            isLeaf: true,
-            icon: <FileTextOutlined className='text-cyan-500' />,
-            title: (
-              <div className='flex w-full min-w-0 items-center gap-1'>
-                <Dropdown trigger={['contextMenu']} menu={buildChapterMenu(chapter)}>
-                  <span className='min-w-0 flex-1 truncate select-none'>{chapter.title}</span>
-                </Dropdown>
-                <Dropdown trigger={['click']} menu={buildChapterMenu(chapter)}>
-                  <Button
-                    size='small'
-                    type='text'
-                    icon={<MoreOutlined />}
-                    className='shrink-0 text-gray-400 hover:text-gray-600'
-                    onClick={(event) => event.stopPropagation()}
-                    onMouseDown={(event) => event.stopPropagation()}
-                  />
-                </Dropdown>
-              </div>
-            )
-          }))
+        children: ((): TreeDataNode[] => {
+          const visibleChapters = volume.chapters.filter((chapter) =>
+            visibleIds.has(chapter.id)
+          )
+          if (visibleChapters.length > 0) {
+            return visibleChapters.map((chapter) => ({
+              key: chapter.id,
+              isLeaf: true,
+              title: (
+                <div className='ml-1 flex w-full min-w-0 items-center gap-1 border-l border-gray-200 py-0.5 pl-2'>
+                  <FileTextOutlined className='shrink-0 text-cyan-500' />
+                  <Dropdown trigger={['contextMenu']} menu={buildChapterMenu(chapter)}>
+                    <span className='min-w-0 flex-1 truncate select-none'>{chapter.title}</span>
+                  </Dropdown>
+                  <Dropdown trigger={['click']} menu={buildChapterMenu(chapter)}>
+                    <Button
+                      size='small'
+                      type='text'
+                      icon={<MoreOutlined />}
+                      className='shrink-0 text-gray-400 hover:text-gray-600'
+                      onClick={(event) => event.stopPropagation()}
+                      onMouseDown={(event) => event.stopPropagation()}
+                    />
+                  </Dropdown>
+                </div>
+              )
+            }))
+          }
+
+          // 搜索时隐藏空卷占位；平时展开空卷时提供直接的添加入口
+          if (isSearching) return []
+          return [
+            {
+              key: `add-chapter-${volume.id}`,
+              isLeaf: true,
+              selectable: false,
+              title: (
+                <div className='ml-1 border-l border-dashed border-gray-200 py-0.5 pl-2'>
+                  <span
+                    className='cursor-pointer text-xs text-gray-400 hover:text-cyan-600'
+                    onClick={(event) => {
+                      event.stopPropagation()
+                      openDialog({ type: 'newChapter', volumeId: volume.id }, '新章节')
+                    }}
+                  >
+                    + 添加章节
+                  </span>
+                </div>
+              )
+            }
+          ]
+        })()
       }))
   }
 
@@ -701,10 +770,11 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             />
           ) : (
             <Tree
-              showIcon
               blockNode
               treeData={treeData}
               selectedKeys={selectedChapterId ? [selectedChapterId] : []}
+              // 受控展开状态：点击卷名或箭头都能切换
+              expandedKeys={expandedVolumeKeys}
               onSelect={handleTreeSelect}
               // 搜索时禁用拖拽，避免过滤后的节点位置与真实顺序不一致
               draggable={searchText.trim() ? false : { icon: false }}

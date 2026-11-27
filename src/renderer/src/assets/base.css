@@ -21,6 +21,23 @@
   --color-ai-danger: #dc2626;
 }
 
+/*
+ * 目录树的卷图标：根据节点展开状态切换文件夹开合。
+ * antd Tree 在仅变化展开状态时会复用节点标题与图标，
+ * 因此两个图标都渲染，用 CSS 跟随展开类切换，避免图标滞后。
+ */
+.volume-folder-icon .volume-folder-open {
+  display: none;
+}
+
+.ant-tree-treenode-switcher-open .volume-folder-icon .volume-folder-closed {
+  display: none;
+}
+
+.ant-tree-treenode-switcher-open .volume-folder-icon .volume-folder-open {
+  display: inline-flex;
+}
+
 @font-face {
   font-family: '得意黑';
   src: url('./fonts/SmileySans-Oblique.ttf') format('truetype');
