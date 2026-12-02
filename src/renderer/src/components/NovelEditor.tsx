@@ -26,7 +26,7 @@ import {
   UndoOutlined,
   RedoOutlined
 } from '@ant-design/icons'
-import { ChapterInfo } from '../types/novel'
+import { ChapterInfo, VolumeInfo } from '../types/novel'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 import { LoreExtractModal } from './LoreExtractModal'
 import { AIWritingPanel } from './AIWritingPanel'
@@ -42,6 +42,8 @@ const AUTO_SAVE_DELAY = 3000
 interface NovelEditorProps {
   novelPath: string
   chapterInfo: ChapterInfo
+  /** 全书卷与章节：AI 写作面板引用章节时使用 */
+  chapterVolumes: VolumeInfo[]
   initialContent?: string
   onSave: (content: string) => Promise<boolean>
   onContentChange: (content: string) => void
@@ -420,7 +422,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             // 切换章节时重置面板内的动作与结果
             key={props.chapterInfo.id}
             bridge={editorBridge}
+            novelPath={props.novelPath}
             chapterTitle={props.chapterInfo.title}
+            chapterVolumes={props.chapterVolumes}
             onClose={() => setAiWritingOpen(false)}
           />
         )}

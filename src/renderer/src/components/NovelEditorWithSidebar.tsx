@@ -798,6 +798,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             ref={editorRef}
             novelPath={props.novelPath}
             chapterInfo={currentChapter}
+            chapterVolumes={props.chapterData.volumes}
             initialContent={props.loadedContents.get(currentChapter.id)}
             onSave={(content) => props.onSaveChapter(currentChapter.id, content)}
             onContentChange={() => {}}
