@@ -171,7 +171,8 @@ export const AIWritingPanel = ({
             item.id === event.requestId ? { ...item, status: 'stopped' } : item
           )
         )
-      } else {
+      } else if (event.type === 'error') {
+        // 显式判断错误类型，后续新增事件类型时不会误入错误分支
         updateMessages((prev) =>
           prev.map((item) =>
             item.id === event.requestId
