@@ -19,7 +19,8 @@ import type { LoreAvatarResult } from '../utils/lore-avatar'
 import type {
   AIWritingStreamEvent,
   AIWritingStreamRequest,
-  AIWritingStreamStartResult
+  AIWritingStreamStartResult,
+  AIWritingToolConfirmRequest
 } from '../utils/ai-writing'
 
 export interface IElectronWindowAPI {
@@ -41,6 +42,8 @@ export interface IElectronWindowAPI {
   // AI 写作：流式生成、取消与事件订阅
   startWritingStream: (request: AIWritingStreamRequest) => Promise<AIWritingStreamStartResult>
   cancelWritingStream: (requestId: string) => Promise<void>
+  // 动作类工具确认结果回传主进程，唤醒等待中的 Agent 循环
+  confirmWritingTool: (request: AIWritingToolConfirmRequest) => Promise<void>
   onWritingStreamEvent: (callback: (event: AIWritingStreamEvent) => void) => () => void
   openDirectoryDialog: () => Promise<string | undefined>
   createDirectory: (parentPath: string, dirName: string) => Promise<string | undefined>
@@ -125,6 +128,10 @@ const api: IElectronWindowAPI = {
   // AI 写作：请求停止生成
   cancelWritingStream: (requestId: string): Promise<void> => {
     return ipcRenderer.invoke(channels.AI_WRITING_CANCEL, requestId)
+  },
+  // AI 写作：回传动作工具的用户确认结果
+  confirmWritingTool: (request: AIWritingToolConfirmRequest): Promise<void> => {
+    return ipcRenderer.invoke(channels.AI_WRITING_TOOL_CONFIRM, request)
   },
   // 订阅写作流事件，返回取消订阅函数
   onWritingStreamEvent: (callback: (event: AIWritingStreamEvent) => void): (() => void) => {

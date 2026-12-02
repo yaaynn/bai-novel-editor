@@ -19,6 +19,8 @@ export const channels = {
   AI_WRITING_STREAM: 'ai-writing-stream',
   AI_WRITING_CANCEL: 'ai-writing-cancel',
   AI_WRITING_STREAM_EVENT: 'ai-writing-stream-event',
+  // AI 写作：动作类工具的用户确认回传
+  AI_WRITING_TOOL_CONFIRM: 'ai-writing-tool-confirm',
   // AI 配置：扫描提供商提供的模型列表
   LORE_AI_LIST_MODELS: 'lore-ai-list-models'
 }
