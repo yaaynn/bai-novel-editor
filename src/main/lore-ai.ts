@@ -26,17 +26,26 @@ import {
 } from '../utils/lore-ai'
 import { LORE_AI_BUILTIN_PROMPTS } from '../utils/lore-ai-prompts'
 import {
-  AI_WRITING_MAX_CONTEXT_LENGTH,
   AI_WRITING_MAX_HISTORY,
+  AI_WRITING_MAX_MEMORY_LENGTH,
   AI_WRITING_MAX_MESSAGE_LENGTH,
   AI_WRITING_MAX_SELECTION_LENGTH,
   AI_WRITING_SELECTION_MODES,
+  normalizeAIWritingContextSettings,
   type AIWritingChatMessage,
   type AIWritingMode,
   type AIWritingStreamEvent,
   type AIWritingStreamRequest,
-  type AIWritingStreamStartResult
+  type AIWritingStreamStartResult,
+  type AIWritingToolConfirmRequest
 } from '../utils/ai-writing'
+import {
+  AI_WRITING_TOOL_DEFINITIONS,
+  AI_WRITING_TOOL_GUIDANCE,
+  isActionWritingTool,
+  isKnownWritingTool,
+  runReadOnlyWritingTool
+} from './ai-writing-tools'
 
 /** 磁盘上保存的 AI 配置（密钥为 safeStorage 加密后的 base64） */
 interface StoredProfile {
@@ -1120,22 +1129,107 @@ const MODE_DEFAULT_PROMPTS: Record<AIWritingMode, string> = {
   shorten: '请缩写选中的文本。'
 }
 
+/** Agent 单次生成最多允许的工具轮次，防止死循环 */
+const MAX_AGENT_ROUNDS = 6
+
+/** Agent 循环内部的对话消息：兼容工具调用与工具结果 */
+interface AgentChatMessage {
+  role: 'system' | 'user' | 'assistant' | 'tool'
+  content: string | null
+  tool_calls?: Array<{
+    id: string
+    type: 'function'
+    function: { name: string; arguments: string }
+  }>
+  tool_call_id?: string
+}
+
+/** 单轮流式读取的结果 */
+interface StreamRoundResult {
+  text: string
+  toolCalls: Array<{ id: string; name: string; arguments: string }>
+}
+
+/** 等待用户确认的动作工具：requestId::toolCallId → 唤醒函数 */
+const pendingToolConfirmations = new Map<
+  string,
+  (result: { approved: boolean; result?: string }) => void
+>()
+
 /** 正在进行的写作流：requestId → 取消控制器 */
 const activeWritingStreams = new Map<string, AbortController>()
 
-/** 取消指定写作流；流结束时会在 finally 中清理记录 */
-export function cancelAIWritingStream(requestId: string): void {
-  activeWritingStreams.get(requestId)?.abort()
+/** 工具确认的键：同一请求内可能连续发起多个动作 */
+function toolConfirmKey(requestId: string, toolCallId: string): string {
+  return `${requestId}::${toolCallId}`
 }
 
-/** 校验并裁剪聊天消息；空提示词表示按上下文续写 */
+/** 渲染层回传确认结果，唤醒等待中的 Agent 循环 */
+export function resolveAIWritingToolConfirm(request: AIWritingToolConfirmRequest): void {
+  if (!isRecord(request)) return
+  const requestId = typeof request.requestId === 'string' ? request.requestId : ''
+  const toolCallId = typeof request.toolCallId === 'string' ? request.toolCallId : ''
+  const key = toolConfirmKey(requestId, toolCallId)
+  const resolve = pendingToolConfirmations.get(key)
+  if (!resolve) return
+  pendingToolConfirmations.delete(key)
+  resolve({
+    approved: request.approved === true,
+    result: typeof request.result === 'string' ? request.result : undefined
+  })
+}
+
+/** 取消指定写作流，并唤醒正在等待确认的动作工具 */
+export function cancelAIWritingStream(requestId: string): void {
+  activeWritingStreams.get(requestId)?.abort()
+  const prefix = `${requestId}::`
+  for (const [key, resolve] of pendingToolConfirmations) {
+    if (!key.startsWith(prefix)) continue
+    pendingToolConfirmations.delete(key)
+    resolve({ approved: false, result: '用户已取消生成' })
+  }
+}
+
+/** 等待用户确认动作工具；流被取消时返回 null */
+function waitForToolConfirmation(
+  requestId: string,
+  toolCallId: string,
+  signal: AbortSignal
+): Promise<{ approved: boolean; result?: string } | null> {
+  return new Promise((resolve) => {
+    const key = toolConfirmKey(requestId, toolCallId)
+    const onAbort = (): void => {
+      pendingToolConfirmations.delete(key)
+      resolve(null)
+    }
+    if (signal.aborted) {
+      resolve(null)
+      return
+    }
+    signal.addEventListener('abort', onAbort, { once: true })
+    pendingToolConfirmations.set(key, (result) => {
+      signal.removeEventListener('abort', onAbort)
+      resolve(result)
+    })
+  })
+}
+
+/**
+ * 校验并裁剪聊天消息；空提示词表示按上下文续写。
+ * historyLimit 为 0 时只保留最后一条（本次）消息。
+ */
 function buildWritingMessages(
-  raw: unknown
+  raw: unknown,
+  historyLimit: number
 ): { messages: AIWritingChatMessage[] } | { error: string } {
   if (!Array.isArray(raw) || raw.length === 0) return { error: '缺少对话内容' }
 
+  const limit = Math.min(
+    AI_WRITING_MAX_HISTORY,
+    Math.max(1, Math.round(historyLimit) || 1)
+  )
   const messages: AIWritingChatMessage[] = []
-  for (const item of raw.slice(-AI_WRITING_MAX_HISTORY)) {
+  for (const item of raw.slice(-limit)) {
     if (!isRecord(item)) continue
     const role = item.role === 'assistant' ? 'assistant' : item.role === 'user' ? 'user' : null
     if (!role) continue
@@ -1155,22 +1249,160 @@ function buildWritingMessages(
   return { messages }
 }
 
-/** 解析一行 SSE 数据，返回其中的增量文本 */
-function parseSseDelta(line: string): string {
+/** 单行 SSE 解析结果：文本增量与工具调用增量 */
+interface SseChunk {
+  content: string
+  toolCalls: Array<{
+    index: number
+    id?: string
+    name?: string
+    argumentsDelta?: string
+  }>
+}
+
+/** 解析一行 SSE 数据；非 data 行或非法 JSON 返回 null */
+function parseSseChunk(line: string): SseChunk | null {
   const trimmed = line.trim()
-  if (!trimmed.startsWith('data:')) return ''
+  if (!trimmed.startsWith('data:')) return null
   const data = trimmed.slice(5).trim()
-  if (!data || data === '[DONE]') return ''
+  if (!data || data === '[DONE]') return null
 
   try {
     const payload = JSON.parse(data) as {
-      choices?: Array<{ delta?: { content?: unknown } }>
+      choices?: Array<{
+        delta?: {
+          content?: unknown
+          tool_calls?: Array<{
+            index?: unknown
+            id?: unknown
+            function?: { name?: unknown; arguments?: unknown }
+          }>
+        }
+      }>
     }
-    const content = payload.choices?.[0]?.delta?.content
-    return typeof content === 'string' ? content : ''
+    const delta = payload.choices?.[0]?.delta
+    const content = typeof delta?.content === 'string' ? delta.content : ''
+    const toolCalls: SseChunk['toolCalls'] = []
+    if (Array.isArray(delta?.tool_calls)) {
+      for (let i = 0; i < delta.tool_calls.length; i++) {
+        const part = delta.tool_calls[i]
+        if (!part || typeof part !== 'object') continue
+        const index =
+          typeof part.index === 'number' && Number.isFinite(part.index) ? part.index : i
+        const fn = part.function
+        toolCalls.push({
+          index,
+          id: typeof part.id === 'string' && part.id ? part.id : undefined,
+          name: typeof fn?.name === 'string' && fn.name ? fn.name : undefined,
+          argumentsDelta:
+            typeof fn?.arguments === 'string' && fn.arguments ? fn.arguments : undefined
+        })
+      }
+    }
+    if (!content && toolCalls.length === 0) return null
+    return { content, toolCalls }
   } catch {
-    return ''
+    return null
   }
+}
+
+/** 按 index 合并工具调用增量：名称只取首次出现，参数逐段拼接 */
+function mergeToolCallDelta(
+  calls: Array<{ id: string; name: string; arguments: string }>,
+  part: SseChunk['toolCalls'][number]
+): void {
+  const target =
+    calls[part.index] ?? (calls[part.index] = { id: '', name: '', arguments: '' })
+  if (part.id) target.id = part.id
+  if (part.name && !target.name) target.name = part.name
+  if (part.argumentsDelta) target.arguments += part.argumentsDelta
+}
+
+/** 读取一轮 SSE：边推送 delta 边累积文本与工具调用 */
+async function readStreamRound(
+  response: Response,
+  onDelta: (delta: string) => void
+): Promise<StreamRoundResult> {
+  if (!response.body) return { text: '', toolCalls: [] }
+
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let text = ''
+  const calls: Array<{ id: string; name: string; arguments: string }> = []
+
+  /** 处理完整的一行，累积文本并推送增量 */
+  const applyLine = (line: string): void => {
+    const chunk = parseSseChunk(line)
+    if (!chunk) return
+    if (chunk.content) {
+      text += chunk.content
+      onDelta(chunk.content)
+    }
+    for (const part of chunk.toolCalls) mergeToolCallDelta(calls, part)
+  }
+
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    // SSE 以换行分隔；最后一段可能不完整，留到下一轮
+    const lines = buffer.split('\n')
+    buffer = lines.pop() ?? ''
+    for (const line of lines) applyLine(line)
+  }
+  // 处理末尾没有换行符的最后一条数据
+  applyLine(buffer)
+
+  return { text, toolCalls: calls.filter((call) => call.name) }
+}
+
+/** 解析一次性 JSON 响应（部分服务忽略 stream 参数），兼容工具调用 */
+function parseNonStreamRound(responseText: string): StreamRoundResult {
+  try {
+    const data = JSON.parse(responseText) as {
+      choices?: Array<{
+        message?: {
+          content?: unknown
+          tool_calls?: Array<{
+            id?: unknown
+            function?: { name?: unknown; arguments?: unknown }
+          }>
+        }
+      }>
+    }
+    const message = data.choices?.[0]?.message
+    const text = extractMessageContent(message)
+    const toolCalls: StreamRoundResult['toolCalls'] = []
+    if (Array.isArray(message?.tool_calls)) {
+      for (const item of message.tool_calls) {
+        const name =
+          typeof item?.function?.name === 'string' ? item.function.name.trim() : ''
+        if (!name) continue
+        toolCalls.push({
+          id: typeof item.id === 'string' ? item.id : '',
+          name,
+          arguments:
+            typeof item.function?.arguments === 'string' ? item.function.arguments : '{}'
+        })
+      }
+    }
+    return { text, toolCalls }
+  } catch {
+    return { text: '', toolCalls: [] }
+  }
+}
+
+/** 判断错误是否由服务不支持工具调用导致，用于自动回退 */
+function isToolsUnsupportedError(status: number, responseText: string): boolean {
+  if (![400, 404, 422, 500, 501].includes(status)) return false
+  return /tool|function/i.test(responseText)
+}
+
+/** 把完整工具结果压缩为卡片摘要，保留开头便于用户核对 */
+function summarizeToolOutput(content: string): string {
+  const compact = content.replace(/\s+/g, ' ').trim()
+  return compact.length > 180 ? `${compact.slice(0, 180)}…` : compact
 }
 
 /**
@@ -1186,35 +1418,53 @@ export async function startAIWritingStream(
   const requestId = typeof request.requestId === 'string' ? request.requestId.trim() : ''
   if (!requestId) return { success: false, error: '缺少请求标识' }
 
-  const built = buildWritingMessages(request.messages)
-  if ('error' in built) return { success: false, error: built.error }
-
-  // 上下文只保留靠近光标的部分，避免超出模型上下文
-  const selection = typeof request.selection === 'string' ? request.selection.trim() : ''
-  if (selection.length > AI_WRITING_MAX_SELECTION_LENGTH) {
-    return {
-      success: false,
-      error: `选中文本不能超过 ${AI_WRITING_MAX_SELECTION_LENGTH} 字，请分段处理`
-    }
-  }
-  const before =
-    typeof request.before === 'string'
-      ? request.before.slice(-AI_WRITING_MAX_CONTEXT_LENGTH)
-      : ''
-  const after =
-    typeof request.after === 'string'
-      ? request.after.slice(0, AI_WRITING_MAX_CONTEXT_LENGTH)
-      : ''
-
   // 非法模式回退自由模式，避免旧客户端请求直接失败
   const mode =
     typeof request.mode === 'string' &&
     (VALID_WRITING_MODES as string[]).includes(request.mode)
       ? (request.mode as AIWritingMode)
       : 'free'
+  // 上下文设置统一规范化，非法值回退默认
+  const context = normalizeAIWritingContextSettings(request.context)
+
+  const built = buildWritingMessages(request.messages, context.historyLimit)
+  if ('error' in built) return { success: false, error: built.error }
+
+  // 选中文本：润色/扩写/缩写强制参考；其余模式遵循上下文设置
+  const includeSelection =
+    context.includeSelection || AI_WRITING_SELECTION_MODES.includes(mode)
+  let selection = typeof request.selection === 'string' ? request.selection.trim() : ''
+  if (!includeSelection) selection = ''
+
+  if (selection.length > AI_WRITING_MAX_SELECTION_LENGTH) {
+    return {
+      success: false,
+      error: `选中文本不能超过 ${AI_WRITING_MAX_SELECTION_LENGTH} 字，请分段处理`
+    }
+  }
   if (AI_WRITING_SELECTION_MODES.includes(mode) && !selection) {
     return { success: false, error: '当前模式需要先选中正文' }
   }
+
+  // 上下文只保留用户设置的长度，避免超出模型上下文
+  const before =
+    context.beforeLength > 0 && typeof request.before === 'string'
+      ? request.before.slice(-context.beforeLength)
+      : ''
+  const after =
+    context.afterLength > 0 && typeof request.after === 'string'
+      ? request.after.slice(0, context.afterLength)
+      : ''
+
+  // 生成参数：温度限制在 0-2，最大输出限制在 256-8192；非法值回退默认
+  const temperature =
+    typeof request.temperature === 'number' && Number.isFinite(request.temperature)
+      ? Math.min(2, Math.max(0, request.temperature))
+      : 0.8
+  const maxTokens =
+    typeof request.maxTokens === 'number' && Number.isFinite(request.maxTokens) && request.maxTokens > 0
+      ? Math.min(8192, Math.max(256, Math.round(request.maxTokens)))
+      : undefined
 
   // 用户留空发送时，按模式补上默认提示词
   const lastMessage = built.messages[built.messages.length - 1]
@@ -1228,22 +1478,51 @@ export async function startAIWritingStream(
   if (!config.success) return { success: false, error: config.error }
 
   const systemPrompt = await resolveSystemPrompt('writing')
-  const systemContent = [
+  // 背景块按上下文设置组合，关闭的项不进入提示，减少无关 token
+  const backgroundLines = ['写作背景：']
+  if (context.includeChapterTitle) {
+    backgroundLines.push(`章节：${request.chapterTitle?.trim() || '未命名章节'}`)
+  }
+  if (context.beforeLength > 0) {
+    backgroundLines.push('前文：', before || '（无）')
+  }
+  if (includeSelection) {
+    backgroundLines.push('选中文本：', selection || '（无）')
+  }
+  if (context.afterLength > 0) {
+    backgroundLines.push('后文：', after || '（无）')
+  }
+
+  // Agent 模式需要小说目录才能读取章节；缺失时停用工具
+  const novelPath = typeof request.novelPath === 'string' ? request.novelPath.trim() : ''
+  // 设定库位于工作区根目录；未提供时回退小说目录，兼容旧数据
+  const workspacePath =
+    typeof request.workspacePath === 'string' && request.workspacePath.trim()
+      ? request.workspacePath.trim()
+      : novelPath
+  let useAgent = request.agentMode === true && Boolean(novelPath)
+
+  // 长期写作偏好：限制长度后作为独立一节加入系统提示
+  const memory =
+    typeof request.memory === 'string'
+      ? request.memory.trim().slice(0, AI_WRITING_MAX_MEMORY_LENGTH)
+      : ''
+
+  // 系统提示词：Agent 开启时附加工具使用说明
+  const systemContentParts = [
     systemPrompt,
     '',
     '你将通过多轮对话协助用户写作。用户消息是写作要求；没有要求时按写作背景续写。',
     '只输出正文，不要输出解释、标题或 Markdown 代码块。',
     `当前模式：${mode}。${WRITING_MODE_RULES[mode]}`,
     '',
-    '写作背景：',
-    `章节：${request.chapterTitle?.trim() || '未命名章节'}`,
-    '前文：',
-    before || '（无）',
-    '选中文本：',
-    selection || '（无）',
-    '后文：',
-    after || '（无）'
-  ].join('\n')
+    ...backgroundLines
+  ]
+  if (memory) {
+    systemContentParts.push('', '【作者的长期写作偏好】', memory)
+  }
+  if (useAgent) systemContentParts.push('', AI_WRITING_TOOL_GUIDANCE)
+  const systemContent = systemContentParts.join('\n')
 
   // 没有密钥的配置（Ollama / LM Studio）不发送 Authorization 头
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
@@ -1257,86 +1536,183 @@ export async function startAIWritingStream(
     controller.abort()
   }, 300000)
 
-  // 后台读取流并推送事件；调用方立即拿到“已受理”的结果
+  // 后台执行 Agent 循环并推送事件；调用方立即拿到“已受理”的结果
   void (async () => {
+    // Agent 内部对话：系统提示 + 用户历史，后续追加工具调用与工具结果
+    const conversation: AgentChatMessage[] = [
+      { role: 'system', content: systemContent },
+      ...built.messages.map((message) => ({ role: message.role, content: message.content }))
+    ]
+    let fullText = ''
+
+    if (request.agentMode === true && !novelPath) {
+      emit({ requestId, type: 'notice', message: '未提供小说目录，Agent 工具已停用' })
+    }
+
     try {
-      const response = await fetch(buildChatEndpoint(config.baseUrl), {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: config.model,
-          // 写作需要更自然的表达，温度高于结构化提取
-          temperature: 0.8,
-          stream: true,
-          messages: [{ role: 'system', content: systemContent }, ...built.messages]
-        }),
-        signal: controller.signal
-      })
+      for (let round = 1; round <= MAX_AGENT_ROUNDS; round++) {
+        const wantsTools = useAgent
+        const response = await fetch(buildChatEndpoint(config.baseUrl), {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            model: config.model,
+            // 写作默认温度高于结构化提取，允许界面按需调整
+            temperature,
+            ...(maxTokens ? { max_tokens: maxTokens } : {}),
+            stream: true,
+            messages: conversation,
+            ...(wantsTools
+              ? { tools: AI_WRITING_TOOL_DEFINITIONS, tool_choice: 'auto' }
+              : {})
+          }),
+          signal: controller.signal
+        })
 
-      if (!response.ok) {
-        const responseText = await response.text()
-        emit({ requestId, type: 'error', error: describeHttpError(response.status, responseText) })
-        return
-      }
-
-      const contentType = response.headers.get('content-type') ?? ''
-      // 部分服务忽略 stream 参数，退化为一次性 JSON 响应
-      if (!contentType.includes('text/event-stream')) {
-        const responseText = await response.text()
-        let content = ''
-        try {
-          const data = JSON.parse(responseText) as { choices?: Array<{ message?: unknown }> }
-          content = extractMessageContent(data.choices?.[0]?.message)
-        } catch {
-          content = ''
-        }
-        if (!content.trim()) {
-          emit({ requestId, type: 'error', error: 'AI 服务没有返回内容' })
+        if (!response.ok) {
+          const responseText = await response.text()
+          // 首轮因服务不支持工具而失败：去掉工具重试一次
+          if (wantsTools && round === 1 && isToolsUnsupportedError(response.status, responseText)) {
+            useAgent = false
+            emit({
+              requestId,
+              type: 'notice',
+              message: '当前服务不支持工具调用，已回退为普通对话'
+            })
+            continue
+          }
+          emit({ requestId, type: 'error', error: describeHttpError(response.status, responseText) })
           return
         }
-        emit({ requestId, type: 'delta', delta: content })
-        emit({ requestId, type: 'done', text: content })
-        return
-      }
 
-      if (!response.body) {
-        emit({ requestId, type: 'error', error: 'AI 服务没有返回可读取的内容' })
-        return
-      }
-
-      const reader = response.body.getReader()
-      const decoder = new TextDecoder()
-      let buffer = ''
-      let fullText = ''
-
-      while (true) {
-        const { done, value } = await reader.read()
-        if (done) break
-        buffer += decoder.decode(value, { stream: true })
-
-        // SSE 以换行分隔；最后一段可能不完整，留到下一轮
-        const lines = buffer.split('\n')
-        buffer = lines.pop() ?? ''
-        for (const line of lines) {
-          const delta = parseSseDelta(line)
-          if (delta) {
-            fullText += delta
+        const contentType = response.headers.get('content-type') ?? ''
+        let roundResult: StreamRoundResult
+        if (!contentType.includes('text/event-stream')) {
+          // 部分服务忽略 stream 参数，退化为一次性 JSON 响应
+          const responseText = await response.text()
+          roundResult = parseNonStreamRound(responseText)
+          if (roundResult.text) emit({ requestId, type: 'delta', delta: roundResult.text })
+        } else {
+          roundResult = await readStreamRound(response, (delta) =>
             emit({ requestId, type: 'delta', delta })
+          )
+        }
+
+        fullText += roundResult.text
+
+        // 没有工具调用：本轮就是最终回答
+        if (roundResult.toolCalls.length === 0) {
+          if (!fullText.trim()) {
+            // 首轮带工具却没有任何输出：按不支持工具处理，回退普通对话
+            if (wantsTools && round === 1) {
+              useAgent = false
+              emit({
+                requestId,
+                type: 'notice',
+                message: '模型没有返回内容，已回退为普通对话'
+              })
+              continue
+            }
+            emit({ requestId, type: 'error', error: 'AI 没有返回可用的写作内容' })
+            return
           }
+          emit({ requestId, type: 'done', text: fullText })
+          return
+        }
+
+        // 把本轮的助手消息（含工具调用）加入对话，供下一轮使用
+        const calls = roundResult.toolCalls.map((call, index) => ({
+          id: call.id || `call_${round}_${index}`,
+          name: call.name,
+          arguments: call.arguments || '{}'
+        }))
+        conversation.push({
+          role: 'assistant',
+          content: roundResult.text || null,
+          tool_calls: calls.map((call) => ({
+            id: call.id,
+            type: 'function' as const,
+            function: { name: call.name, arguments: call.arguments }
+          }))
+        })
+
+        // 顺序执行工具：只读工具直接执行，动作工具等待用户确认
+        for (const call of calls) {
+          if (!isKnownWritingTool(call.name)) {
+            conversation.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              content: `不支持的工具：${call.name}`
+            })
+            continue
+          }
+
+          if (isActionWritingTool(call.name)) {
+            emit({
+              requestId,
+              type: 'tool-confirm',
+              toolCallId: call.id,
+              name: call.name,
+              args: call.arguments
+            })
+            const confirmation = await waitForToolConfirmation(
+              requestId,
+              call.id,
+              controller.signal
+            )
+            // 被取消或超时：这里直接结束，避免渲染层一直停在生成中
+            if (!confirmation) {
+              if (timedOut) {
+                emit({ requestId, type: 'error', error: '生成超时，请重试' })
+              } else {
+                emit({ requestId, type: 'stopped' })
+              }
+              return
+            }
+            conversation.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              content:
+                confirmation.result?.trim() ||
+                (confirmation.approved ? '已执行' : '用户拒绝执行')
+            })
+            continue
+          }
+
+          emit({
+            requestId,
+            type: 'tool-start',
+            toolCallId: call.id,
+            name: call.name,
+            args: call.arguments
+          })
+          const toolResult = runReadOnlyWritingTool(
+            call.name,
+            call.arguments,
+            novelPath,
+            workspacePath
+          )
+          emit({
+            requestId,
+            type: 'tool-result',
+            toolCallId: call.id,
+            name: call.name,
+            status: toolResult.status,
+            summary: summarizeToolOutput(toolResult.content)
+          })
+          conversation.push({ role: 'tool', tool_call_id: call.id, content: toolResult.content })
         }
       }
 
-      // 处理末尾没有换行符的最后一条数据
-      const tail = parseSseDelta(buffer)
-      if (tail) {
-        fullText += tail
-        emit({ requestId, type: 'delta', delta: tail })
-      }
-
+      // 达到工具轮次上限：有正文就返回，否则提示用户缩小范围
       if (fullText.trim()) {
-        emit({ requestId, type: 'done', text: fullText })
+        emit({ requestId, type: 'done', text: `${fullText}\n\n（工具调用轮次已达上限）` })
       } else {
-        emit({ requestId, type: 'error', error: 'AI 没有返回可用的写作内容' })
+        emit({
+          requestId,
+          type: 'error',
+          error: '工具调用轮次已达上限，请缩小问题范围后重试'
+        })
       }
     } catch (error) {
       if ((error as Error).name === 'AbortError') {
@@ -1352,6 +1728,11 @@ export async function startAIWritingStream(
     } finally {
       clearTimeout(timer)
       activeWritingStreams.delete(requestId)
+      // 清理本请求残留的确认等待，避免内存泄漏
+      const prefix = `${requestId}::`
+      for (const key of [...pendingToolConfirmations.keys()]) {
+        if (key.startsWith(prefix)) pendingToolConfirmations.delete(key)
+      }
     }
   })()
 

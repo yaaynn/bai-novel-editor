@@ -19,6 +19,7 @@ import {
   extractLoreCandidates,
   getLoreAISettings,
   listAIModels,
+  resolveAIWritingToolConfirm,
   startAIWritingStream,
   updateLoreAISettings
 } from './lore-ai'
@@ -28,7 +29,7 @@ import type {
   LoreAIModelListRequest,
   LoreAISettingsMutation
 } from '../utils/lore-ai'
-import type { AIWritingStreamRequest } from '../utils/ai-writing'
+import type { AIWritingStreamRequest, AIWritingToolConfirmRequest } from '../utils/ai-writing'
 import { readLoreAvatar } from './lore-avatar'
 import type { LoreAvatarRequest } from '../utils/lore-avatar'
 import * as fs from 'node:fs'
@@ -493,6 +494,14 @@ function initialIpcMain(): void {
   ipcMain.handle(channels.AI_WRITING_CANCEL, async (_, requestId: string) => {
     cancelAIWritingStream(requestId)
   })
+
+  // AI 写作：动作类工具的用户确认结果，用于唤醒等待中的 Agent 循环
+  ipcMain.handle(
+    channels.AI_WRITING_TOOL_CONFIRM,
+    async (_, request: AIWritingToolConfirmRequest) => {
+      resolveAIWritingToolConfirm(request)
+    }
+  )
 
   // 读取设定头像：仅允许工作区内的图片，转换为 data URL 后交给渲染层
   ipcMain.handle(
