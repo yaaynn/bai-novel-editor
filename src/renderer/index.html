@@ -2,11 +2,13 @@
 <html>
   <head>
     <meta charset="UTF-8" />
+    <!-- 应用 favicon：使用 public 目录下的 SVG 图标，相对路径保证打包后 file:// 协议可访问 -->
+    <link rel="icon" type="image/svg+xml" href="./icon.svg" />
     <title>Electron</title>
     <!-- https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+      content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: app-plugin:; frame-src 'self' app-plugin:; connect-src 'self' app-plugin:"
     />
   </head>
 

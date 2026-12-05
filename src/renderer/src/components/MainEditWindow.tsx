@@ -2,16 +2,25 @@ import { JSX, useEffect, useState, useCallback, useRef } from 'react'
 import { Tabs, TabsProps, TreeDataNode, message, Empty, Modal, Button } from 'antd'
 import { Editor } from './Editor'
 import { NovelEditorWithSidebar, NovelSidebarHandle } from './NovelEditorWithSidebar'
+import { setActiveEditorAccess } from '../editor/active-editor'
 import { LoreLibrary, type LoreOpenRequest } from './LoreLibrary'
+import { RelationsView } from './relations/RelationsView'
 import { NovelSettings } from './NovelSettings'
 import { RoleEditor } from './RoleEditor'
 import { RoleSettings } from './RoleSettings'
 import { useCore } from '../providers/CoreProvider'
 import { useLore } from '../providers/LoreProvider'
+import {
+  createWorkspaceTabsSession,
+  readWorkspaceTabsSession,
+  writeWorkspaceTabsSession,
+  type PersistedWorkspaceTab
+} from '../utils/workspaceTabs'
 import { ChapterInfo, ChapterFile, getFlatChapterList, findChapterIndexById } from '../types/novel'
 import { Role, RoleFile, createDefaultRoleFile } from '../types/role'
 import type { ExportFormat } from '../../../utils/novel-export'
 import {
+  ApartmentOutlined,
   BookOutlined,
   TeamOutlined,
   FileTextOutlined,
@@ -19,7 +28,7 @@ import {
 } from '@ant-design/icons'
 
 // Tab 类型
-export type TabType = 'novel' | 'role' | 'chapter' | 'file' | 'lore'
+export type TabType = 'novel' | 'role' | 'chapter' | 'file' | 'lore' | 'relations'
 
 // 统一的 Tab 项
 export interface EditTab {
@@ -38,14 +47,33 @@ export interface EditTab {
   roleData?: RoleFile
   chapterInfo?: ChapterInfo
   role?: Role
+  /** 关系图 Tab：打开时所在章节与重复打开请求序号 */
+  relationsChapterId?: string
+  relationsNonce?: number
   /** Tab 内是否存在未保存的修改（关闭前用于提示） */
   dirty?: boolean
 }
 
+/** 补齐角色库缺失字段：打开与恢复标签共用，避免两处规则不一致 */
+function normalizeRoleFileData(data: RoleFile, roleName: string): RoleFile {
+  if (!data.name) data.name = roleName
+  if (!data.description) data.description = ''
+  if (!data.attributes) {
+    data.attributes = ['身高:cm', '体重:kg', '血型:', '星座:', '民族:', '籍贯:', '职业:', '爱好:']
+  }
+  if (!data.roles) data.roles = []
+  if (!data.currentRoleId) data.currentRoleId = undefined
+  return data
+}
+
 export const MainEditWindow = (): JSX.Element => {
   const { core } = useCore()
-  // 设定库的待保存状态：关窗前需要一起落盘
-  const { pending: lorePending, flushSave: flushLoreSave } = useLore()
+  // 设定库的待保存状态与当前工作区路径
+  const {
+    pending: lorePending,
+    flushSave: flushLoreSave,
+    workspacePath
+  } = useLore()
 
   // 所有打开的 Tab
   const [tabs, setTabs] = useState<EditTab[]>([])
@@ -71,6 +99,18 @@ export const MainEditWindow = (): JSX.Element => {
 
   // 各小说 Tab 侧栏的句柄：顶部菜单保存章节时按 Tab key 精确调用
   const novelSidebarHandles = useRef<Map<string, NovelSidebarHandle>>(new Map())
+
+  // 标签会话是否已完成恢复；完成前禁止写入，避免空标签列表覆盖上次会话
+  const [tabsHydrated, setTabsHydrated] = useState(false)
+  // 已完成恢复的工作区路径：StrictMode 重复执行 effect 时避免重复恢复
+  const restoringWorkspaceRef = useRef<string | null>(null)
+  // 上次写入的会话内容：标签状态变化但序列化结果相同时跳过写盘
+  const persistedSessionRef = useRef('')
+  // 最新标签列表引用：异步恢复完成时判断用户是否已手动打开标签
+  const tabsRef = useRef<EditTab[]>([])
+  useEffect(() => {
+    tabsRef.current = tabs
+  }, [tabs])
 
   // 关窗保护：待处理的未保存标签页（非 null 时显示确认弹窗）
   const [closeRequestTabs, setCloseRequestTabs] = useState<{ key: string; title: string }[] | null>(null)
@@ -99,17 +139,17 @@ export const MainEditWindow = (): JSX.Element => {
   }, [])
 
   // region 文件操作
-  async function handleReadFile(filePath: string): Promise<string> {
+  const handleReadFile = useCallback(async (filePath: string): Promise<string> => {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
     return await window.api.readFile(filePath)
-  }
+  }, [])
 
-  async function handleSaveFile(filePath: string, fileContent: string): Promise<void> {
+  const handleSaveFile = useCallback(async (filePath: string, fileContent: string): Promise<void> => {
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
     // @ts-ignore
     await window.api.saveFile(filePath, fileContent)
-  }
+  }, [])
   // endregion
 
   // region 滑动窗口管理
@@ -198,17 +238,66 @@ export const MainEditWindow = (): JSX.Element => {
     }
   }, [runChapterFileTask])
 
+  /**
+   * 读取小说标签所需的章节索引，并预加载当前章节附近的正文。
+   * 手动打开与重启恢复共用，避免两套读取逻辑。
+   */
+  const loadNovelTab = useCallback(async (
+    folderPath: string
+  ): Promise<{
+    tab: EditTab
+    contents: Map<string, string>
+    currentChapterId?: string
+  } | null> => {
+    // 检查是否为章节文件夹
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    const result = await window.api.checkChapterFolder(folderPath)
+    if (!result.isChapterFolder || !result.chapterFilePath) return null
+
+    // 读取 .chapter 文件
+    const content = await handleReadFile(result.chapterFilePath)
+    const data: ChapterFile = JSON.parse(content)
+    if (!data.volumes) data.volumes = []
+
+    // 确定要打开的章节：优先使用索引中记录的当前章节
+    let targetIndex = 0
+    if (data.currentChapterId) {
+      const found = findChapterIndexById(data, data.currentChapterId)
+      if (found) targetIndex = found.index
+    }
+    const allChapters = getFlatChapterList(data)
+    const targetChapter = allChapters[targetIndex]
+
+    // 预加载当前章节前后两章，编辑器切换章节时无需重新读盘
+    const contents = new Map<string, string>()
+    if (targetChapter) {
+      const neededIndices = calculateWindowRange(allChapters.length, targetIndex)
+      for (const idx of neededIndices) {
+        const chapterInfo = allChapters[idx]
+        if (!chapterInfo) continue
+        const chapterContent = await loadChapterContent(folderPath, chapterInfo)
+        if (chapterContent !== null) contents.set(chapterInfo.id, chapterContent)
+      }
+    }
+
+    // 小说 Tab：章节列表与切换统一由侧栏承担，不再为每个章节单独创建 Tab
+    return {
+      tab: {
+        key: `novel-${folderPath}`,
+        type: 'novel',
+        title: data.name,
+        novelPath: folderPath,
+        chapterFilePath: result.chapterFilePath,
+        chapterData: data
+      },
+      contents,
+      currentChapterId: targetChapter?.id
+    }
+  }, [handleReadFile, loadChapterContent])
+
   const openNovel = useCallback(async (folderPath: string): Promise<void> => {
     try {
-      // 检查是否为章节文件夹
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
-      const result = await window.api.checkChapterFolder(folderPath)
-      if (!result.isChapterFolder || !result.chapterFilePath) {
-        message.error('该文件夹不是小说文件夹')
-        return
-      }
-
       // 检查是否已打开
       const existingTab = tabs.find(t => t.type === 'novel' && t.novelPath === folderPath)
       if (existingTab) {
@@ -216,64 +305,73 @@ export const MainEditWindow = (): JSX.Element => {
         return
       }
 
-      // 读取 .chapter 文件
-      const content = await handleReadFile(result.chapterFilePath)
-      const data: ChapterFile = JSON.parse(content)
-
-      if (!data.volumes) {
-        data.volumes = []
+      const loaded = await loadNovelTab(folderPath)
+      if (!loaded) {
+        message.error('该文件夹不是小说文件夹')
+        return
       }
 
-      // 确定要打开的章节
-      let targetIndex = 0
-      if (data.currentChapterId) {
-        const found = findChapterIndexById(data, data.currentChapterId)
-        if (found) {
-          targetIndex = found.index
-        }
+      setTabs(prev => [...prev, loaded.tab])
+      setActiveTabKey(loaded.tab.key)
+
+      // 合并到缓存（不清空其他小说已加载的章节）
+      if (loaded.contents.size > 0) {
+        loadedContentsRef.current = new Map([...loadedContentsRef.current, ...loaded.contents])
+        setLoadedContents(prev => new Map([...prev, ...loaded.contents]))
       }
 
-      const allChapters = getFlatChapterList(data)
-
-      // 小说 Tab：章节列表与切换统一由侧栏承担，不再为每个章节单独创建 Tab
-      const novelTab: EditTab = {
-        key: `novel-${folderPath}`,
-        type: 'novel',
-        title: data.name,
-        novelPath: folderPath,
-        chapterFilePath: result.chapterFilePath,
-        chapterData: data
-      }
-
-      setTabs(prev => [...prev, novelTab])
-      setActiveTabKey(novelTab.key)
-
-      const targetChapter = allChapters[targetIndex]
-      if (targetChapter) {
-        // 预加载滑动窗口内的章节
-        const neededIndices = calculateWindowRange(allChapters.length, targetIndex)
-        const newLoadedContents = new Map<string, string>()
-
-        for (const idx of neededIndices) {
-          const chapterInfo = allChapters[idx]
-          const content = await loadChapterContent(folderPath, chapterInfo)
-          if (content) {
-            newLoadedContents.set(chapterInfo.id, content)
-          }
-        }
-
-        // 合并到缓存（不清空其他小说已加载的章节）
-        loadedContentsRef.current = new Map([...loadedContentsRef.current, ...newLoadedContents])
-        setLoadedContents(prev => new Map([...prev, ...newLoadedContents]))
-
-        // 保存当前章节
-        saveCurrentChapterId(result.chapterFilePath, targetChapter.id)
+      // 保存当前章节
+      if (loaded.currentChapterId && loaded.tab.chapterFilePath) {
+        saveCurrentChapterId(loaded.tab.chapterFilePath, loaded.currentChapterId)
       }
     } catch (error) {
       message.error('打开小说失败')
       console.error(error)
     }
-  }, [tabs, loadChapterContent, saveCurrentChapterId])
+  }, [tabs, loadNovelTab, saveCurrentChapterId])
+
+  /**
+   * 打开某本小说的关系图 Tab。
+   * 每本小说保持一个单例 Tab；重复打开时更新章节参数并递增 nonce，触发版本定位。
+   */
+  const openRelations = useCallback(
+    (novelPath: string, chapterFilePath: string, chapterId: string | null, novelName: string): void => {
+      const key = `relations-${novelPath}`
+      const nonce = Date.now()
+
+      setTabs(prev => {
+        const existing = prev.find(tab => tab.key === key)
+        if (existing) {
+          return prev.map(tab =>
+            tab.key === key
+              ? {
+                  ...tab,
+                  type: 'relations' as const,
+                  title: `关系图 · ${novelName}`,
+                  chapterFilePath,
+                  relationsChapterId: chapterId ?? undefined,
+                  relationsNonce: nonce
+                }
+              : tab
+          )
+        }
+        return [
+          ...prev,
+          {
+            key,
+            type: 'relations' as const,
+            title: `关系图 · ${novelName}`,
+            novelPath,
+            chapterFilePath,
+            relationsChapterId: chapterId ?? undefined,
+            relationsNonce: nonce
+          }
+        ]
+      })
+      setActiveTabKey(key)
+    },
+    []
+  )
 
   const selectChapter = useCallback((chapterInfo: ChapterInfo, novelPath: string, chapterFilePath: string) => {
     // 章节在小说 Tab 的侧栏内切换，这里只维护滑动窗口和“当前章节”记录
@@ -425,11 +523,7 @@ export const MainEditWindow = (): JSX.Element => {
       }
 
       // 确保必要字段存在
-      if (!data.name) data.name = roleName
-      if (!data.description) data.description = ''
-      if (!data.attributes) data.attributes = ['身高:cm', '体重:kg', '血型:', '星座:', '民族:', '籍贯:', '职业:', '爱好:']
-      if (!data.roles) data.roles = []
-      if (!data.currentRoleId) data.currentRoleId = undefined
+      data = normalizeRoleFileData(data, roleName)
 
       finishOpenRole(data, actualFilePath, roleName)
     } catch (error) {
@@ -533,6 +627,151 @@ export const MainEditWindow = (): JSX.Element => {
   }, [tabs])
   // endregion
 
+  // region 标签会话恢复
+  /**
+   * 按持久化描述重建标签。
+   * 文件不存在、内容损坏或类型不支持时返回 null，由恢复流程跳过。
+   */
+  const restoreTab = useCallback(async (
+    descriptor: PersistedWorkspaceTab
+  ): Promise<{ tab: EditTab; contents?: Map<string, string> } | null> => {
+    try {
+      switch (descriptor.type) {
+        case 'novel': {
+          const loaded = await loadNovelTab(descriptor.novelPath)
+          return loaded ? { tab: loaded.tab, contents: loaded.contents } : null
+        }
+        case 'role': {
+          const content = await handleReadFile(descriptor.roleFilePath)
+          const trimmed = content.trim()
+          if (!trimmed) return null
+
+          const fileName = descriptor.roleFilePath.split('/').pop() || '角色库'
+          const roleName = fileName.replace(/\.role$/, '')
+          const data = normalizeRoleFileData(JSON.parse(trimmed) as RoleFile, roleName)
+          return {
+            tab: {
+              key: `role-${descriptor.roleFilePath}`,
+              type: 'role',
+              title: roleName,
+              rolePath: descriptor.roleFilePath.replace(/\.role$/, ''),
+              roleFilePath: descriptor.roleFilePath,
+              roleData: data
+            }
+          }
+        }
+        case 'file': {
+          // 只恢复 Markdown 文件，并确认文件仍然可读取
+          if (!descriptor.filePath.endsWith('.md')) return null
+          await handleReadFile(descriptor.filePath)
+          return {
+            tab: {
+              key: `file-${descriptor.filePath}`,
+              type: 'file',
+              title: descriptor.filePath.split('/').pop() || '未命名文件',
+              filePath: descriptor.filePath
+            }
+          }
+        }
+        case 'lore':
+          return { tab: { key: 'lore-library', type: 'lore', title: '设定库' } }
+        case 'relations': {
+          // 关系图依赖章节索引文件，文件失效时跳过
+          await handleReadFile(descriptor.chapterFilePath)
+          return {
+            tab: {
+              key: `relations-${descriptor.novelPath}`,
+              type: 'relations',
+              title: descriptor.title,
+              novelPath: descriptor.novelPath,
+              chapterFilePath: descriptor.chapterFilePath,
+              relationsChapterId: descriptor.chapterId,
+              relationsNonce: Date.now()
+            }
+          }
+        }
+        default:
+          return null
+      }
+    } catch (error) {
+      // 单个标签恢复失败不影响其他标签
+      console.warn('恢复标签失败，已跳过:', descriptor, error)
+      return null
+    }
+  }, [handleReadFile, loadNovelTab])
+
+  // 首次进入工作区时恢复上次打开的标签；恢复完成后才允许保存新会话
+  useEffect(() => {
+    if (!workspacePath) return
+    // StrictMode 会重复执行 effect；同一工作区只恢复一次
+    if (restoringWorkspaceRef.current === workspacePath) return
+    restoringWorkspaceRef.current = workspacePath
+    setTabsHydrated(false)
+
+    const session = readWorkspaceTabsSession(workspacePath)
+    if (!session || session.tabs.length === 0) {
+      setTabsHydrated(true)
+      return
+    }
+
+    void (async () => {
+      const restoredTabs: EditTab[] = []
+      const contents = new Map<string, string>()
+      let skipped = 0
+
+      for (const descriptor of session.tabs) {
+        const result = await restoreTab(descriptor)
+        if (!result) {
+          skipped += 1
+          continue
+        }
+        restoredTabs.push(result.tab)
+        if (result.contents) {
+          for (const [chapterId, text] of result.contents) contents.set(chapterId, text)
+        }
+      }
+
+      // 合并预加载章节；不清空其他已打开小说的缓存
+      if (contents.size > 0) {
+        loadedContentsRef.current = new Map([...loadedContentsRef.current, ...contents])
+        setLoadedContents(prev => new Map([...prev, ...contents]))
+      }
+
+      // 用户可能在恢复期间手动打开标签：保留现有标签，只追加缺失项
+      setTabs(prev => {
+        if (prev.length === 0) return restoredTabs
+        const existingKeys = new Set(prev.map(tab => tab.key))
+        const appended = restoredTabs.filter(tab => !existingKeys.has(tab.key))
+        return appended.length > 0 ? [...prev, ...appended] : prev
+      })
+
+      // 用户已经手动打开标签时不抢焦点，否则恢复上次激活项
+      if (tabsRef.current.length === 0 && restoredTabs.length > 0) {
+        const preferredKey =
+          session.activeKey && restoredTabs.some(tab => tab.key === session.activeKey)
+            ? session.activeKey
+            : restoredTabs[restoredTabs.length - 1].key
+        setActiveTabKey(preferredKey)
+      }
+
+      setTabsHydrated(true)
+      if (skipped > 0) {
+        message.info(`已跳过 ${skipped} 个无法恢复的标签页`)
+      }
+    })()
+  }, [workspacePath, restoreTab])
+
+  // 标签打开、关闭或切换后保存会话；相同内容不重复写盘
+  useEffect(() => {
+    if (!workspacePath || !tabsHydrated) return
+    const session = createWorkspaceTabsSession(tabs, activeTabKey)
+    const serialized = JSON.stringify(session)
+    if (serialized === persistedSessionRef.current) return
+    persistedSessionRef.current = serialized
+    writeWorkspaceTabsSession(workspacePath, session)
+  }, [tabs, activeTabKey, workspacePath, tabsHydrated])
+  // endregion
+
   // region Tab 关闭
   /** 真正移除 Tab，并处理激活项切换 */
   const removeTab = useCallback((targetKey: string) => {
@@ -596,6 +835,25 @@ export const MainEditWindow = (): JSX.Element => {
     void handle.exportNovel(format)
   }, [activeTabKey, tabs])
 
+  // 注册当前激活小说章节的能力：插入文本、读取正文；章节切换时重新注册并通知工具
+  useEffect(() => {
+    /** 取当前激活的小说章节句柄；非小说标签返回 null */
+    const getActiveHandle = (): NovelSidebarHandle | null => {
+      if (!activeTabKey) return null
+      const tab = tabs.find((item) => item.key === activeTabKey)
+      if (!tab || tab.type !== 'novel') return null
+      return novelSidebarHandles.current.get(activeTabKey) ?? null
+    }
+
+    setActiveEditorAccess({
+      insertText: (text: string): boolean => getActiveHandle()?.insertText(text) ?? false,
+      getContent: (): string | null => getActiveHandle()?.getContent() ?? null
+    })
+
+    // 组件卸载时清空，避免工具继续向已销毁的编辑器发送
+    return () => setActiveEditorAccess(null)
+  }, [activeTabKey, tabs])
+
   // 顶部菜单命令：保存当前章节 / 关闭当前标签页 / 导出当前小说
   useEffect(() => {
     const handleMenuSave = (): void => {
@@ -613,6 +871,34 @@ export const MainEditWindow = (): JSX.Element => {
 
     const handleMenuCloseTab = (): void => {
       if (activeTabKey) closeTab(activeTabKey)
+    }
+
+    // 关闭工作区：确认未保存修改后清空所有标签页，并通知外层回到选择页
+    const handleMenuCloseWorkspace = (): void => {
+      const closeAll = (): void => {
+        // 设定库的待保存内容先落盘，避免随工作区一起丢失
+        void flushLoreSave()
+        // 关闭工作区不覆盖上次标签会话，下次打开仍可恢复
+        setTabsHydrated(false)
+        setTabs([])
+        setActiveTabKey(undefined)
+        setLoadedContents(new Map())
+        loadedContentsRef.current = new Map()
+        core.bus.emit('workspace:close')
+      }
+
+      if (tabs.some((t) => t.dirty)) {
+        Modal.confirm({
+          title: '有未保存的修改',
+          content: '关闭工作区后，所有未保存的修改将丢失。',
+          okText: '仍然关闭',
+          okButtonProps: { danger: true },
+          cancelText: '取消',
+          onOk: closeAll
+        })
+        return
+      }
+      closeAll()
     }
 
     const handleMenuExport = (format: ExportFormat): void => {
@@ -637,14 +923,16 @@ export const MainEditWindow = (): JSX.Element => {
     core.bus.on('menu:export', handleMenuExport)
     core.bus.on('menu:export-picker', handleMenuExportPicker)
     core.bus.on('menu:reload', handleMenuReload)
+    core.bus.on('menu:close-workspace', handleMenuCloseWorkspace)
     return (): void => {
       core.bus.off('menu:save', handleMenuSave)
       core.bus.off('menu:close-tab', handleMenuCloseTab)
       core.bus.off('menu:export', handleMenuExport)
       core.bus.off('menu:export-picker', handleMenuExportPicker)
       core.bus.off('menu:reload', handleMenuReload)
+      core.bus.off('menu:close-workspace', handleMenuCloseWorkspace)
     }
-  }, [activeTabKey, tabs, closeTab, core, exportActiveNovel, openExportPicker])
+  }, [activeTabKey, tabs, closeTab, core, exportActiveNovel, openExportPicker, flushLoreSave])
 
   // 快捷键 Ctrl/Cmd + Shift + E：打开导出格式选择弹窗
   useEffect(() => {
@@ -772,6 +1060,34 @@ export const MainEditWindow = (): JSX.Element => {
   }, [openNovel, openRole, openFile])
   // endregion
 
+  // 菜单「设定 → 关系图」：为当前小说（或首个已打开小说）打开关系图
+  useEffect(() => {
+    const handleOpenRelationsActive = (): void => {
+      const current = tabs.find(tab => tab.key === activeTabKey)
+      const novelTab =
+        current?.type === 'novel' ? current : tabs.find(tab => tab.type === 'novel')
+      if (!novelTab?.novelPath || !novelTab.chapterFilePath) {
+        message.info('请先打开一本小说')
+        return
+      }
+      openRelations(
+        novelTab.novelPath,
+        novelTab.chapterFilePath,
+        novelTab.chapterData?.currentChapterId ?? null,
+        novelTab.chapterData?.name ?? '小说'
+      )
+    }
+
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    core.bus.on('relations:open-active', handleOpenRelationsActive)
+    return () => {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      core.bus.off('relations:open-active', handleOpenRelationsActive)
+    }
+  }, [tabs, activeTabKey, openRelations])
+
   // 渲染 Tab 内容
   const renderTabContent = (tab: EditTab): JSX.Element => {
     switch (tab.type) {
@@ -819,6 +1135,14 @@ export const MainEditWindow = (): JSX.Element => {
                 setNovelSettingsPath(tab.chapterFilePath!)
                 setShowNovelSettings(true)
               }}
+              onOpenRelations={(chapterId) =>
+                openRelations(
+                  tab.novelPath!,
+                  tab.chapterFilePath!,
+                  chapterId,
+                  tab.chapterData?.name ?? '小说'
+                )
+              }
             />
           </div>
         )
@@ -881,6 +1205,20 @@ export const MainEditWindow = (): JSX.Element => {
           </div>
         )
 
+      case 'relations':
+        return (
+          <div className='h-full overflow-hidden'>
+            <RelationsView
+              novelPath={tab.novelPath!}
+              chapterFilePath={tab.chapterFilePath!}
+              novelName={tab.chapterData?.name ?? '小说'}
+              initialChapterId={tab.relationsChapterId}
+              requestNonce={tab.relationsNonce}
+              active={activeTabKey === tab.key}
+            />
+          </div>
+        )
+
       case 'file':
         return (
           <Editor
@@ -909,6 +1247,7 @@ export const MainEditWindow = (): JSX.Element => {
       case 'chapter': return <BookOutlined className='text-cyan-500' />
       case 'role': return <TeamOutlined />
       case 'lore': return <TagsOutlined />
+      case 'relations': return <ApartmentOutlined />
       case 'file': return <FileTextOutlined />
       default: return <FileTextOutlined />
     }

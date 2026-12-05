@@ -8,7 +8,7 @@ import {
   forwardRef,
   useImperativeHandle
 } from 'react'
-import { Spin, message, Tooltip, Button, Divider, Switch, Popover } from 'antd'
+import { Spin, message, Tooltip, Button, Divider, Switch, Popover, Splitter, Modal, Input, Select } from 'antd'
 import {
   LoadingOutlined,
   SaveOutlined,
@@ -28,22 +28,46 @@ import {
 } from '@ant-design/icons'
 import { ChapterInfo, VolumeInfo } from '../types/novel'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
+import { loadPanelWidth, savePanelWidth } from '../utils/panel-width'
+import { notifyActiveEditorChanged } from '../editor/active-editor'
+import { useContainerWidth } from '../hooks/use-container-width'
 import { LoreExtractModal } from './LoreExtractModal'
+import { LoreDetailModal } from './LoreDetailModal'
 import { AIWritingPanel } from './AIWritingPanel'
 import { createEditorBridge } from '../editor/editor-bridge'
+import {
+  DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT
+} from '../editor/ai-inline-hint'
+import {
+  EDITOR_SETTINGS_MAX_PROMPT_LENGTH,
+  type EditorSettings
+} from '../../../utils/editor-settings'
+import { useLore } from '../providers/LoreProvider'
+import { loadLegacyRoleEntities } from '../utils/legacyRoleLore'
+import type { LoreEntity } from '../../../utils/lore'
 import {
   CodeMirrorNovelEditor,
   type CodeMirrorNovelEditorHandle
 } from './CodeMirrorNovelEditor'
+import { SymbolInputBar } from './SymbolInputBar'
 
 /** 自动保存防抖时长（毫秒） */
 const AUTO_SAVE_DELAY = 3000
+
+/** AI 写作面板的默认、最小与最大宽度（像素） */
+const AI_PANEL_DEFAULT_WIDTH = 360
+const AI_PANEL_MIN_WIDTH = 300
+const AI_PANEL_MAX_WIDTH = 640
+/** 正文编辑器至少保留的宽度，窗口变窄时优先压缩 AI 面板 */
+const EDITOR_MIN_WIDTH = 360
 
 interface NovelEditorProps {
   novelPath: string
   chapterInfo: ChapterInfo
   /** 全书卷与章节：AI 写作面板引用章节时使用 */
   chapterVolumes: VolumeInfo[]
+  /** 全书总大纲：AI 写作可将其作为背景资料 */
+  overallOutline?: string
   initialContent?: string
   onSave: (content: string) => Promise<boolean>
   onContentChange: (content: string) => void
@@ -55,9 +79,15 @@ interface NovelEditorProps {
 export interface NovelEditorHandle {
   isDirty: () => boolean
   save: () => Promise<boolean>
+  /** 在当前光标处插入文本；编辑器未就绪时返回 false */
+  insertText: (text: string) => boolean
+  /** 读取当前章节正文 */
+  getContent: () => string
 }
 
 export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((props, ref): JSX.Element => {
+  // 设定库：名称高亮、悬停卡片与自动完成的数据来源
+  const { lore, workspacePath } = useLore()
   // CodeMirror 命令句柄：工具栏按钮通过它操作选区与行前缀
   const codeMirrorRef = useRef<CodeMirrorNovelEditorHandle>(null)
   // 编辑器桥接对象：AI 写作通过它读取选区与写回结果，与具体编辑器解耦
@@ -66,14 +96,131 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
   const [isLoading, setIsLoading] = useState(true)
   const [isDirty, setIsDirty] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
+
+  // 章节内容变化后通知工具刷新分析；防抖避免每次输入都触发
+  useEffect(() => {
+    const timer = window.setTimeout(() => notifyActiveEditorChanged(), 500)
+    return () => window.clearTimeout(timer)
+  }, [content])
   // 设定浮层、AI 提取弹窗与 AI 写作面板
   const [loreMenuOpen, setLoreMenuOpen] = useState(false)
   const [extractModalOpen, setExtractModalOpen] = useState(false)
+  // 悬停卡“查看详情”打开的设定条目
+  const [loreDetailEntity, setLoreDetailEntity] = useState<LoreEntity | null>(null)
   const [aiWritingOpen, setAiWritingOpen] = useState(false)
+  // 分栏容器宽度：用于窗口变窄时限制 AI 面板的最大宽度
+  const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
+  // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
+  const maxAiPanelWidth =
+    containerWidth === null
+      ? AI_PANEL_MAX_WIDTH
+      : Math.max(AI_PANEL_MIN_WIDTH, Math.min(AI_PANEL_MAX_WIDTH, containerWidth - EDITOR_MIN_WIDTH))
   // 自动保存开关：默认开启，用户选择会持久化到 localStorage
   const [autoSave, setAutoSave] = useState<boolean>(
     () => localStorage.getItem(LocalStorageKeys.NOVEL_AUTO_SAVE) !== 'false'
   )
+  // 写作辅助开关：高亮与自动完成默认开启，AI 行内提示默认关闭以节省请求
+  const [loreHintsEnabled, setLoreHintsEnabled] = useState<boolean>(
+    () => localStorage.getItem(LocalStorageKeys.LORE_HINTS_ENABLED) !== 'false'
+  )
+  const [loreAutocompleteEnabled, setLoreAutocompleteEnabled] = useState<boolean>(
+    () => localStorage.getItem(LocalStorageKeys.LORE_AUTOCOMPLETE_ENABLED) !== 'false'
+  )
+  const [aiHintEnabled, setAiHintEnabled] = useState(false)
+  // 自定义行内续写提示词：空字符串表示使用内置默认
+  const [aiHintPrompt, setAiHintPrompt] = useState('')
+  // AI 行内提示是否正在请求模型：状态栏图标据此转圈
+  const [aiHintBusy, setAiHintBusy] = useState(false)
+  // 正文行距：默认 2.1，用户选择会持久化到 localStorage
+  const [lineHeight, setLineHeight] = useState<number>(() => {
+    const stored = Number(localStorage.getItem(LocalStorageKeys.NOVEL_LINE_HEIGHT))
+    return Number.isFinite(stored) && stored >= 1.4 && stored <= 3 ? stored : 2.1
+  })
+  // 行内提示词编辑弹窗：打开状态与草稿内容
+  const [hintPromptOpen, setHintPromptOpen] = useState(false)
+  const [hintPromptDraft, setHintPromptDraft] = useState('')
+  // 旧版 .role 角色库转换出的设定条目：与设定库合并后供写作辅助使用
+  const [legacyRoleEntities, setLegacyRoleEntities] = useState<LoreEntity[]>([])
+
+  // 工作区变化时扫描 .role 文件；只读加载，不修改角色库内容
+  useEffect(() => {
+    let cancelled = false
+    setLegacyRoleEntities([])
+    if (!workspacePath) return
+
+    void loadLegacyRoleEntities(workspacePath).then((entities) => {
+      if (!cancelled) setLegacyRoleEntities(entities)
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [workspacePath])
+
+  // 从主进程读取编辑器偏好：AI 行内提示开关与提示词存 userData，避免 localStorage 丢失
+  useEffect(() => {
+    let cancelled = false
+
+    void window.api
+      .getEditorSettings()
+      .then((settings) => {
+        if (cancelled) return
+
+        let enabled = settings.aiInlineHintEnabled
+        let prompt = settings.aiInlineHintPrompt
+        const patch: EditorSettings = {}
+
+        // 首次升级：文件里没有值时，从旧 localStorage 迁移一次
+        if (typeof enabled !== 'boolean') {
+          const legacy = localStorage.getItem(LocalStorageKeys.AI_INLINE_HINT_ENABLED)
+          if (legacy === 'true' || legacy === 'false') {
+            enabled = legacy === 'true'
+            patch.aiInlineHintEnabled = enabled
+          }
+        }
+        if (typeof prompt !== 'string') {
+          const legacy = localStorage
+            .getItem(LocalStorageKeys.AI_INLINE_HINT_SYSTEM_PROMPT)
+            ?.trim()
+          if (legacy) {
+            prompt = legacy
+            patch.aiInlineHintPrompt = legacy
+          }
+        }
+
+        if (typeof enabled === 'boolean') setAiHintEnabled(enabled)
+        if (typeof prompt === 'string') setAiHintPrompt(prompt)
+
+        if (Object.keys(patch).length > 0) {
+          void window.api.saveEditorSettings(patch)
+        }
+      })
+      .catch((error) => {
+        console.error('读取编辑器设置失败', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // 设定库条目 + 旧版角色条目：按名称去重，设定库优先
+  const assistEntities = useMemo(() => {
+    const seen = new Set<string>()
+    const merged: LoreEntity[] = []
+    for (const entity of [...lore.entities, ...legacyRoleEntities]) {
+      const key = entity.name.trim().toLowerCase()
+      if (!key || seen.has(key)) continue
+      seen.add(key)
+      merged.push(entity)
+    }
+    return merged
+  }, [lore.entities, legacyRoleEntities])
+
+  // 关闭 AI 提示时立即结束状态栏的忙碌图标
+  useEffect(() => {
+    if (!aiHintEnabled) setAiHintBusy(false)
+  }, [aiHintEnabled])
   // 最近一次自动保存的时间，仅用于工具栏提示
   const [lastAutoSavedAt, setLastAutoSavedAt] = useState<string | null>(null)
   const lastSavedContent = useRef('')
@@ -188,6 +335,22 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
   // 假设阅读速度：中文 400字/分钟，英文 200词/分钟
   const readingTimeMinutes = Math.ceil(wordCount.chinese / 400 + wordCount.english / 200)
 
+  // AI 写作参考的大纲：全书总大纲 + 当前章节所属卷的大纲
+  const outlineContext = useMemo(() => {
+    const sections: string[] = []
+    const overall = props.overallOutline?.trim()
+    if (overall) sections.push(`【全书总大纲】\n${overall}`)
+
+    const volume = props.chapterVolumes.find((item) =>
+      item.chapters.some((chapter) => chapter.id === props.chapterInfo.id)
+    )
+    const volumeOutline = volume?.outline?.trim()
+    if (volume && volumeOutline) {
+      sections.push(`【当前卷大纲 · ${volume.title}】\n${volumeOutline}`)
+    }
+    return sections.join('\n\n')
+  }, [props.overallOutline, props.chapterVolumes, props.chapterInfo.id])
+
   // 键盘快捷键：Ctrl+S / Cmd+S 保存
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -221,6 +384,74 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
     localStorage.setItem(LocalStorageKeys.NOVEL_AUTO_SAVE, String(checked))
   }
 
+  // 写作辅助开关：状态与持久化键一一对应
+  const handleToggleLoreHints = (checked: boolean): void => {
+    setLoreHintsEnabled(checked)
+    localStorage.setItem(LocalStorageKeys.LORE_HINTS_ENABLED, String(checked))
+  }
+
+  const handleToggleLoreAutocomplete = (checked: boolean): void => {
+    setLoreAutocompleteEnabled(checked)
+    localStorage.setItem(LocalStorageKeys.LORE_AUTOCOMPLETE_ENABLED, String(checked))
+  }
+
+  const handleToggleAiHint = (checked: boolean): void => {
+    setAiHintEnabled(checked)
+    // 开关状态持久化到 userData，避免 localStorage 损坏或来源变化导致丢失
+    void window.api.saveEditorSettings({ aiInlineHintEnabled: checked }).catch((error) => {
+      console.error('保存 AI 提示开关失败', error)
+    })
+  }
+
+  // 点击状态栏图标：立即重试一次 AI 行内建议
+  const handleRequestAIHint = (): void => {
+    if (!aiHintEnabled || aiHintBusy) return
+    codeMirrorRef.current?.requestAIHint()
+  }
+
+  /** 调整正文行距并持久化 */
+  const handleLineHeightChange = (value: number): void => {
+    setLineHeight(value)
+    localStorage.setItem(LocalStorageKeys.NOVEL_LINE_HEIGHT, String(value))
+  }
+
+  /** 打开提示词编辑弹窗，载入当前生效内容 */
+  const openHintPromptEditor = (): void => {
+    setHintPromptDraft(aiHintPrompt.trim() || DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT)
+    setHintPromptOpen(true)
+  }
+
+  /** 保存提示词；留空或与默认一致时清除自定义，回退内置默认 */
+  const saveHintPrompt = (): void => {
+    const value = hintPromptDraft.trim()
+    const custom =
+      !value || value === DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT.trim()
+        ? ''
+        : value.slice(0, EDITOR_SETTINGS_MAX_PROMPT_LENGTH)
+
+    setAiHintPrompt(custom)
+    setHintPromptOpen(false)
+    void window.api
+      .saveEditorSettings({ aiInlineHintPrompt: custom })
+      .then(() => {
+        message.success(custom ? '提示词已保存' : '已使用默认提示词')
+      })
+      .catch((error) => {
+        console.error('保存行内提示词失败', error)
+        message.error('提示词保存失败')
+      })
+  }
+
+  /** 恢复默认：清除自定义内容并立即生效，同时把默认内容填回编辑框 */
+  const restoreHintPrompt = (): void => {
+    setAiHintPrompt('')
+    setHintPromptDraft(DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT)
+    void window.api.saveEditorSettings({ aiInlineHintPrompt: '' }).catch((error) => {
+      console.error('恢复默认提示词失败', error)
+    })
+    message.success('已恢复默认提示词')
+  }
+
   // 向父组件同步未保存状态
   useEffect(() => {
     props.onDirtyChange?.(isDirty)
@@ -231,9 +462,13 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
     ref,
     () => ({
       isDirty: () => isDirty,
-      save: saveContent
+      save: saveContent,
+      // 复用 AI 写作同一条桥接通道，在光标处插入工具发送的文本
+      insertText: (text: string): boolean => editorBridge.insertText(text),
+      // 供说话工具分析当前章节中出现的人物
+      getContent: () => content
     }),
-    [isDirty, saveContent]
+    [isDirty, saveContent, editorBridge, content]
   )
 
   if (isLoading) {
@@ -262,9 +497,62 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             open={loreMenuOpen}
             onOpenChange={setLoreMenuOpen}
             content={
-              <div className='w-52 space-y-2'>
+              <div className='w-64 space-y-1'>
+                <div className='flex items-center justify-between gap-3 py-1'>
+                  <span className='text-xs text-gray-600'>设定高亮</span>
+                  <Switch
+                    size='small'
+                    checked={loreHintsEnabled}
+                    onChange={handleToggleLoreHints}
+                  />
+                </div>
+                <div className='flex items-center justify-between gap-3 py-1'>
+                  <span className='text-xs text-gray-600'>自动完成</span>
+                  <Switch
+                    size='small'
+                    checked={loreAutocompleteEnabled}
+                    onChange={handleToggleLoreAutocomplete}
+                  />
+                </div>
+                <div className='flex items-center justify-between gap-3 py-1'>
+                  <span className='text-xs text-gray-600'>AI 行内提示</span>
+                  <Switch
+                    size='small'
+                    checked={aiHintEnabled}
+                    onChange={handleToggleAiHint}
+                  />
+                </div>
+                <div className='flex justify-end'>
+                  <Button
+                    type='link'
+                    size='small'
+                    className='!px-0 !h-6 text-xs'
+                    icon={<EditOutlined />}
+                    onClick={() => {
+                      setLoreMenuOpen(false)
+                      openHintPromptEditor()
+                    }}
+                  >
+                    提示词设置
+                  </Button>
+                </div>
                 <div className='text-[11px] leading-4 text-gray-400'>
-                  CodeMirror 试验版暂未接入设定高亮与自动完成，后续会以编辑器扩展形式恢复。
+                  设定高亮会在名称下显示虚线，悬停查看资料；AI 行内提示在停笔后给出灰色续写建议，Tab 接受、Esc 忽略。
+                </div>
+                <div className='flex items-center justify-between gap-3 py-1'>
+                  <span className='text-xs text-gray-600'>行距</span>
+                  <Select
+                    size='small'
+                    value={lineHeight}
+                    onChange={handleLineHeightChange}
+                    className='w-24'
+                    options={[
+                      { value: 1.7, label: '1.7 紧凑' },
+                      { value: 1.9, label: '1.9' },
+                      { value: 2.1, label: '2.1 标准' },
+                      { value: 2.4, label: '2.4 宽松' }
+                    ]}
+                  />
                 </div>
                 <Divider className='my-2' />
                 <Button
@@ -281,9 +569,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
               </div>
             }
           >
-            <Tooltip title='设定工具'>
+            <Tooltip title='写作辅助与设定工具'>
               <Button size='small' type='text' icon={<TagsOutlined />}>
-                设定
+                辅助
               </Button>
             </Tooltip>
           </Popover>
@@ -405,30 +693,65 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
         <span className='ml-auto text-[11px] text-gray-400'>Markdown</span>
       </div>
 
-      {/* 编辑器与 AI 写作面板：面板停靠右侧，正文自适应缩窄 */}
-      <div className='flex flex-1 overflow-hidden'>
-        <div className='min-w-0 flex-1 overflow-hidden'>
-          <CodeMirrorNovelEditor
-            // 切换章节时重新挂载，避免把上一章内容带进新章节
-            key={props.chapterInfo.id}
-            ref={codeMirrorRef}
-            value={content}
-            onChange={handleContentChange}
-            bridge={editorBridge}
-          />
-        </div>
-        {aiWritingOpen && (
-          <AIWritingPanel
-            // 切换章节时重置面板内的动作与结果
-            key={props.chapterInfo.id}
-            bridge={editorBridge}
-            novelPath={props.novelPath}
-            chapterTitle={props.chapterInfo.title}
-            chapterVolumes={props.chapterVolumes}
-            onClose={() => setAiWritingOpen(false)}
-          />
-        )}
+      {/* 编辑器与 AI 写作面板：拖拽分隔条调整 AI 面板宽度 */}
+      <div ref={splitterRef} className='min-h-0 min-w-0 flex-1 overflow-hidden'>
+        <Splitter
+          className='h-full'
+          onResizeEnd={(sizes) =>
+            savePanelWidth(LocalStorageKeys.AI_WRITING_PANEL_WIDTH, sizes[sizes.length - 1])
+          }
+        >
+          <Splitter.Panel>
+            <div className='h-full min-w-0 overflow-hidden'>
+              <CodeMirrorNovelEditor
+                // 切换章节时重新挂载，避免把上一章内容带进新章节
+                key={props.chapterInfo.id}
+                ref={codeMirrorRef}
+                value={content}
+                onChange={handleContentChange}
+                bridge={editorBridge}
+                loreEntities={assistEntities}
+                loreTypes={lore.types}
+                workspacePath={workspacePath}
+                loreHintsEnabled={loreHintsEnabled}
+                loreAutocompleteEnabled={loreAutocompleteEnabled}
+                aiHintEnabled={aiHintEnabled}
+                aiHintSystemPrompt={aiHintPrompt}
+                lineHeight={lineHeight}
+                onOpenLoreDetail={setLoreDetailEntity}
+                onAIHintBusyChange={setAiHintBusy}
+              />
+            </div>
+          </Splitter.Panel>
+          {aiWritingOpen && (
+            <Splitter.Panel
+              defaultSize={loadPanelWidth(
+                LocalStorageKeys.AI_WRITING_PANEL_WIDTH,
+                AI_PANEL_DEFAULT_WIDTH,
+                AI_PANEL_MIN_WIDTH,
+                AI_PANEL_MAX_WIDTH
+              )}
+              min={AI_PANEL_MIN_WIDTH}
+              max={maxAiPanelWidth}
+            >
+              <AIWritingPanel
+                // 切换章节时重置面板内的动作与结果
+                key={props.chapterInfo.id}
+                bridge={editorBridge}
+                novelPath={props.novelPath}
+                chapterTitle={props.chapterInfo.title}
+                chapterId={props.chapterInfo.id}
+                chapterVolumes={props.chapterVolumes}
+                outlineContext={outlineContext}
+                onClose={() => setAiWritingOpen(false)}
+              />
+            </Splitter.Panel>
+          )}
+        </Splitter>
       </div>
+
+      {/* 快捷符号条：点击符号插入到正文光标处 */}
+      <SymbolInputBar onInsert={(text) => codeMirrorRef.current?.insertMarkdown(text)} />
 
       {/* 字数统计 */}
       <div className='px-4 py-2 bg-gray-50 border-t border-gray-200 text-sm text-gray-500 flex items-center gap-4'>
@@ -449,6 +772,35 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             约 {readingTimeMinutes} 分钟
           </span>
         </Tooltip>
+        <Divider type='vertical' className='my-0' />
+        {/* AI 行内提示状态：请求模型时图标转圈，空闲时点击可重试 */}
+        <Tooltip
+          title={
+            !aiHintEnabled
+              ? 'AI 行内提示已关闭'
+              : aiHintBusy
+                ? 'AI 行内提示生成中'
+                : 'AI 行内提示已开启，点击重新生成'
+          }
+        >
+          <button
+            type='button'
+            onClick={handleRequestAIHint}
+            // 阻止按钮抢走编辑器焦点，保证建议出现后可直接 Tab 接受
+            onMouseDown={(event) => event.preventDefault()}
+            aria-disabled={!aiHintEnabled || aiHintBusy}
+            className={`flex items-center gap-1 border-0 bg-transparent p-0 ${
+              aiHintBusy
+                ? 'text-indigo-500'
+                : aiHintEnabled
+                  ? 'cursor-pointer text-gray-500 hover:text-indigo-500'
+                  : 'text-gray-300'
+            }`}
+          >
+            {aiHintBusy ? <LoadingOutlined spin /> : <RobotOutlined />}
+            AI 提示
+          </button>
+        </Tooltip>
         {isDirty && (
           <>
             <Divider type='vertical' className='my-0' />
@@ -465,6 +817,49 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
           onClose={() => setExtractModalOpen(false)}
         />
       )}
+
+      {/* 设定详情弹窗：从悬停卡进入，只读查看完整资料 */}
+      <LoreDetailModal
+        open={loreDetailEntity !== null}
+        entity={loreDetailEntity}
+        types={lore.types}
+        entities={assistEntities}
+        workspacePath={workspacePath}
+        onClose={() => setLoreDetailEntity(null)}
+      />
+
+      {/* 行内提示词编辑：自定义系统提示词，留空保存会回退默认 */}
+      <Modal
+        title='AI 行内提示词'
+        open={hintPromptOpen}
+        onCancel={() => setHintPromptOpen(false)}
+        width={560}
+        footer={[
+          <Button key='restore' onClick={restoreHintPrompt}>
+            恢复默认
+          </Button>,
+          <Button key='cancel' onClick={() => setHintPromptOpen(false)}>
+            取消
+          </Button>,
+          <Button key='save' type='primary' onClick={saveHintPrompt}>
+            保存
+          </Button>
+        ]}
+      >
+        <p className='text-xs text-gray-500 mb-2'>
+          这段内容会作为系统提示词随行内续写请求发送；留空保存会回退到默认提示词。
+        </p>
+        <Input.TextArea
+          value={hintPromptDraft}
+          onChange={(event) => setHintPromptDraft(event.target.value)}
+          rows={8}
+          maxLength={4000}
+          showCount
+          placeholder={DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT}
+          // 与底部按钮留出间距，避免右下角字数统计被遮挡
+          className='mb-4'
+        />
+      </Modal>
 
     </div>
   )

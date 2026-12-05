@@ -9,7 +9,7 @@ import {
   useCallback,
   type Key
 } from 'react'
-import { Input, Button, Empty, Tree, Dropdown, Modal, Select, message } from 'antd'
+import { Input, Button, Empty, Tree, Dropdown, Modal, Select, Splitter, message } from 'antd'
 import {
   SettingOutlined,
   SearchOutlined,
@@ -18,12 +18,25 @@ import {
   FileTextOutlined,
   PlusOutlined,
   ExportOutlined,
-  MoreOutlined
+  MoreOutlined,
+  ApartmentOutlined,
+  ProfileOutlined
 } from '@ant-design/icons'
 import type { TreeDataNode, MenuProps, TreeProps } from 'antd'
 import { ChapterInfo, ChapterFile, VolumeInfo, getFlatChapterList } from '../types/novel'
 import type { ExportFormat } from '../../../utils/novel-export'
 import { NovelEditor, NovelEditorHandle } from './NovelEditor'
+import { NovelOutlineDrawer } from './NovelOutlineDrawer'
+import { LocalStorageKeys } from '../utils/LocalStorageKeys'
+import { loadPanelWidth, savePanelWidth } from '../utils/panel-width'
+import { useContainerWidth } from '../hooks/use-container-width'
+
+/** 章节面板的默认、最小与最大宽度（像素） */
+const SIDEBAR_DEFAULT_WIDTH = 320
+const SIDEBAR_MIN_WIDTH = 240
+const SIDEBAR_MAX_WIDTH = 560
+/** 正文编辑器至少保留的宽度，窗口变窄时优先压缩章节面板 */
+const EDITOR_MIN_WIDTH = 360
 
 interface NovelEditorWithSidebarProps {
   novelPath: string
@@ -34,6 +47,8 @@ interface NovelEditorWithSidebarProps {
   onSaveChapter: (chapterId: string, content: string) => Promise<boolean>
   loadedContents: Map<string, string>
   onOpenSettings?: () => void
+  /** 打开本书关系图：传入当前选中章节，用于自动选择对应版本 */
+  onOpenRelations?: (chapterId: string | null) => void
   /** 把编辑器的未保存状态上报给 Tab 层，用于关闭前保护 */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -51,6 +66,10 @@ export interface NovelSidebarHandle {
   isDirty: () => boolean
   save: () => Promise<boolean>
   exportNovel: (format: ExportFormat) => Promise<void>
+  /** 向当前章节光标处插入文本；编辑器未就绪时返回 false */
+  insertText: (text: string) => boolean
+  /** 读取当前章节正文 */
+  getContent: () => string
 }
 
 /** 生成卷/章节的唯一 id（与主进程 addChapter 的格式保持一致） */
@@ -74,6 +93,16 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   const [exporting, setExporting] = useState(false)
   // 当前展开的卷：控制树展开状态并切换卷标题的文件夹图标
   const [expandedVolumeKeys, setExpandedVolumeKeys] = useState<string[]>([])
+  // 大纲抽屉：是否打开，以及打开时定位的卷（null 表示总大纲）
+  const [outlineOpen, setOutlineOpen] = useState(false)
+  const [outlineVolumeId, setOutlineVolumeId] = useState<string | null>(null)
+  // 分栏容器宽度：用于窗口变窄时限制章节面板的最大宽度
+  const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
+  // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
+  const maxSidebarWidth =
+    containerWidth === null
+      ? SIDEBAR_MAX_WIDTH
+      : Math.max(SIDEBAR_MIN_WIDTH, Math.min(SIDEBAR_MAX_WIDTH, containerWidth - EDITOR_MIN_WIDTH))
 
   /** 切换单个卷的展开状态：点击卷标题与左侧箭头共用 */
   const toggleVolume = (volumeId: string): void => {
@@ -519,13 +548,15 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     }
   }, [props.chapterData, props.novelPath])
 
-  // 暴露给上层（顶部菜单、快捷键）的能力：查询脏状态、保存、导出整本小说
+  // 暴露给上层（顶部菜单、快捷键、底部工具）的能力：查询脏状态、保存、导出整本小说、插入文本
   useImperativeHandle(
     ref,
     () => ({
       isDirty: () => editorRef.current?.isDirty() ?? false,
       save: () => editorRef.current?.save() ?? Promise.resolve(true),
-      exportNovel: handleExport
+      exportNovel: handleExport,
+      insertText: (text: string): boolean => editorRef.current?.insertText(text) ?? false,
+      getContent: (): string => editorRef.current?.getContent() ?? ''
     }),
     [handleExport]
   )
@@ -539,6 +570,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     return {
       items: [
         { key: 'newChapter', label: '新建章节' },
+        { key: 'outline', label: '编辑大纲' },
         { key: 'rename', label: '重命名卷' },
         { type: 'divider' },
         { key: 'moveUp', label: '上移卷', disabled: isFirst },
@@ -550,6 +582,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         domEvent.stopPropagation()
         if (key === 'newChapter') {
           openDialog({ type: 'newChapter', volumeId: volume.id }, '新章节')
+        } else if (key === 'outline') {
+          // 直接定位到该卷的大纲
+          setOutlineVolumeId(volume.id)
+          setOutlineOpen(true)
         } else if (key === 'rename') {
           openDialog({ type: 'renameVolume', volumeId: volume.id }, volume.title)
         } else if (key === 'moveUp') {
@@ -626,6 +662,13 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
               <span className='min-w-0 flex-1 truncate select-none'>
                 <span className='font-medium text-gray-700'>{volume.title}</span>
                 <span className='ml-1 text-xs text-gray-400'>({volume.chapters.length})</span>
+                {/* 已填写本卷大纲时显示轻量标记 */}
+                {volume.outline?.trim() ? (
+                  <ProfileOutlined
+                    className='ml-1 text-[11px] text-cyan-500'
+                    title='已填写本卷大纲'
+                  />
+                ) : null}
               </span>
             </Dropdown>
             {/* 可见的“…”菜单，避免只能靠右键发现操作 */}
@@ -711,11 +754,32 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             : ''
 
   return (
-    <div className='h-full flex bg-gray-50' style={{ height: '100%', overflow: 'hidden' }}>
-      {/* 左侧卷/章节列表 */}
-      <div className='w-80 border-r border-gray-200 flex flex-col bg-white'>
+    <div
+      ref={splitterRef}
+      className='h-full min-w-0 bg-gray-50'
+      style={{ height: '100%', overflow: 'hidden' }}
+    >
+      {/* 左右分栏：拖拽中间分隔条调整章节面板宽度 */}
+      <Splitter
+        className='h-full'
+        onResizeEnd={(sizes) =>
+          savePanelWidth(LocalStorageKeys.NOVEL_SIDEBAR_WIDTH, sizes[0])
+        }
+      >
+        <Splitter.Panel
+          defaultSize={loadPanelWidth(
+            LocalStorageKeys.NOVEL_SIDEBAR_WIDTH,
+            SIDEBAR_DEFAULT_WIDTH,
+            SIDEBAR_MIN_WIDTH,
+            SIDEBAR_MAX_WIDTH
+          )}
+          min={SIDEBAR_MIN_WIDTH}
+          max={maxSidebarWidth}
+        >
+          {/* 左侧卷/章节列表 */}
+          <div className='flex h-full flex-col border-r border-gray-200 bg-white'>
         {/* 顶部按钮区 */}
-        <div className='p-2 border-b border-gray-200 flex items-center gap-2'>
+        <div className='p-2 border-b border-gray-200 flex flex-wrap items-center gap-2'>
           <Button
             size='small'
             icon={<SettingOutlined />}
@@ -728,6 +792,25 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
           </Button>
           <Button size='small' type='text' onClick={() => openDialog({ type: 'newVolume' }, '新卷')}>
             新建卷
+          </Button>
+          {/* 关系图：打开本书独立的角色/场景/装备关系图 */}
+          <Button
+            size='small'
+            icon={<ApartmentOutlined />}
+            onClick={() => props.onOpenRelations?.(selectedChapterId)}
+          >
+            关系图
+          </Button>
+          {/* 大纲：查看全书总大纲与各卷独立大纲 */}
+          <Button
+            size='small'
+            icon={<ProfileOutlined />}
+            onClick={() => {
+              setOutlineVolumeId(null)
+              setOutlineOpen(true)
+            }}
+          >
+            大纲
           </Button>
           {/* 导出：整本小说按卷/章顺序合并 */}
           <Dropdown
@@ -789,27 +872,52 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         <div className='p-2 border-t border-gray-200 text-xs text-gray-500 text-center'>
           {getFlatChapterList(props.chapterData).length} 个章节 / {props.chapterData.volumes.length} 卷
         </div>
-      </div>
-
-      {/* 右侧编辑区 */}
-      <div className='flex-1 overflow-hidden'>
-        {currentChapter ? (
-          <NovelEditor
-            ref={editorRef}
-            novelPath={props.novelPath}
-            chapterInfo={currentChapter}
-            chapterVolumes={props.chapterData.volumes}
-            initialContent={props.loadedContents.get(currentChapter.id)}
-            onSave={(content) => props.onSaveChapter(currentChapter.id, content)}
-            onContentChange={() => {}}
-            onDirtyChange={props.onDirtyChange}
-          />
-        ) : (
-          <div className='h-full flex items-center justify-center text-gray-400'>
-            <Empty description='从左侧选择章节开始编辑' />
           </div>
-        )}
-      </div>
+        </Splitter.Panel>
+
+        <Splitter.Panel>
+          {/* 右侧编辑区 */}
+          <div className='h-full overflow-hidden'>
+            {currentChapter ? (
+              <NovelEditor
+                ref={editorRef}
+                novelPath={props.novelPath}
+                chapterInfo={currentChapter}
+                chapterVolumes={props.chapterData.volumes}
+                overallOutline={props.chapterData.outline}
+                initialContent={props.loadedContents.get(currentChapter.id)}
+                onSave={(content) => props.onSaveChapter(currentChapter.id, content)}
+                onContentChange={() => {}}
+                onDirtyChange={props.onDirtyChange}
+              />
+            ) : (
+              <div className='h-full flex items-center justify-center text-gray-400'>
+                <Empty description='从左侧选择章节开始编辑' />
+              </div>
+            )}
+          </div>
+        </Splitter.Panel>
+      </Splitter>
+
+      {/* 大纲抽屉：编辑全书总大纲与各卷独立大纲 */}
+      <NovelOutlineDrawer
+        open={outlineOpen}
+        novelName={props.chapterData.name}
+        volumes={props.chapterData.volumes}
+        overallOutline={props.chapterData.outline}
+        initialVolumeId={outlineVolumeId}
+        onClose={() => setOutlineOpen(false)}
+        onChange={(volumeId, outline) => {
+          updateChapterData((data) => {
+            if (volumeId) {
+              const volume = data.volumes.find((item) => item.id === volumeId)
+              if (volume) volume.outline = outline
+              return
+            }
+            data.outline = outline
+          })
+        }}
+      />
 
       {/* 新建/重命名弹窗 */}
       <Modal

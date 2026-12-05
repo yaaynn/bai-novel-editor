@@ -1,7 +1,7 @@
 import { app, shell, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
-import { electronApp, optimizer, is } from '@electron-toolkit/utils'
+import { electronApp, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { channels } from '../utils/channels'
 import {
@@ -23,6 +23,27 @@ import {
   startAIWritingStream,
   updateLoreAISettings
 } from './lore-ai'
+import {
+  clearWorkspaceHistory,
+  getWorkspaceState,
+  importWorkspaceState,
+  rememberWorkspace,
+  removeWorkspace
+} from './workspace-store'
+import { getEditorSettings, saveEditorSettings } from './editor-settings'
+import type { EditorSettings } from '../utils/editor-settings'
+import {
+  readRelationsFile,
+  recoverRelationsFile,
+  saveRelationsFile
+} from './relations'
+import type {
+  ExportRelationsImagePayload,
+  ExportRelationsImageResult,
+  ReadRelationsResult,
+  RelationsFile
+} from '../utils/relations'
+import type { WorkspaceState } from '../utils/workspace'
 import type {
   LoreAICompleteRequest,
   LoreAIExtractRequest,
@@ -35,6 +56,15 @@ import type { LoreAvatarRequest } from '../utils/lore-avatar'
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import chokidar, { type FSWatcher } from 'chokidar'
+import {
+  registerPluginIpc,
+  registerPluginProtocol,
+  registerPluginScheme
+} from './plugins'
+import { PLUGIN_SCHEME } from '../utils/plugins'
+
+// 插件资源协议必须在 app ready 之前注册
+registerPluginScheme()
 
 /**
  * 主进程侧的文件树节点类型。
@@ -144,6 +174,14 @@ function createWindow(): void {
     }
   })
 
+  // 插件 iframe 只允许在 app-plugin:// 内导航，阻止脚本把页面导航到外部地址
+  mainWindow.webContents.on('will-frame-navigate', (event) => {
+    if (event.isMainFrame) return
+    if (!event.url.startsWith(`${PLUGIN_SCHEME}://`)) {
+      event.preventDefault()
+    }
+  })
+
   if (!app.isPackaged) {
     mainWindow.webContents.openDevTools()
   }
@@ -170,7 +208,9 @@ function createWindow(): void {
 
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
-  if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
+  // 注意：Electron 45 下 app.isPackaged 在开发模式也可能为 true，
+  // 因此只用 electron-vite 注入的 ELECTRON_RENDERER_URL 判断是否为开发模式。
+  if (process.env['ELECTRON_RENDERER_URL']) {
     mainWindow.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
     mainWindow.loadFile(join(__dirname, '../renderer/index.html'))
@@ -184,6 +224,10 @@ app.whenReady().then(() => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.electron')
 
+  // macOS 开发态下 Dock 默认显示 Electron 占位图标，这里显式设置为应用图标
+  // app.dock 仅在 macOS 上存在，其他平台为 undefined，使用可选链跳过
+  app.dock?.setIcon(icon)
+
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.
   // see https://github.com/alex8088/electron-toolkit/tree/master/packages/utils
@@ -193,6 +237,9 @@ app.whenReady().then(() => {
 
   // IPC test
   initialIpcMain()
+  // 插件协议与 IPC：必须在 app ready 后注册
+  registerPluginProtocol()
+  registerPluginIpc()
 
   // macOS 使用原生菜单栏，并与界面菜单共用同一份配置
   if (process.platform === 'darwin') {
@@ -269,7 +316,10 @@ const SYSTEM_FILES = new Set([
   '.yarn',
   // 设定库文件与写入临时文件（由设定库界面管理，不在文件树中显示）
   '.lore',
-  '.lore.tmp'
+  '.lore.tmp',
+  // 关系图文件与写入临时文件（由关系图界面管理，不在文件树中显示）
+  '.relations.json',
+  '.relations.json.tmp'
 ])
 
 // 检查是否为系统文件
@@ -403,6 +453,42 @@ function initialIpcMain(): void {
   ipcMain.handle(channels.SET_WATCH_DIRECTORY, async (_, directoryPath: string) => {
     watchDir(directoryPath)
   })
+
+  // 工作区历史：主进程持久化，保证不同页面来源（dev / preview / 打包）共享同一份记录
+  ipcMain.handle(channels.WORKSPACE_GET_STATE, async (): Promise<WorkspaceState> => {
+    return getWorkspaceState()
+  })
+  ipcMain.handle(
+    channels.WORKSPACE_REMEMBER,
+    async (_, workspacePath: string): Promise<WorkspaceState> => {
+      return rememberWorkspace(workspacePath)
+    }
+  )
+  ipcMain.handle(
+    channels.WORKSPACE_REMOVE,
+    async (_, workspacePath: string): Promise<WorkspaceState> => {
+      return removeWorkspace(workspacePath)
+    }
+  )
+  ipcMain.handle(channels.WORKSPACE_CLEAR, async (): Promise<WorkspaceState> => {
+    return clearWorkspaceHistory()
+  })
+  ipcMain.handle(
+    channels.WORKSPACE_IMPORT,
+    async (_, state: unknown): Promise<WorkspaceState> => {
+      return importWorkspaceState(state)
+    }
+  )
+  // 编辑器偏好：AI 行内提示开关与自定义提示词，存 userData 而非 localStorage
+  ipcMain.handle(channels.EDITOR_SETTINGS_GET, async (): Promise<EditorSettings> => {
+    return getEditorSettings()
+  })
+  ipcMain.handle(
+    channels.EDITOR_SETTINGS_SAVE,
+    async (_, patch: EditorSettings): Promise<EditorSettings> => {
+      return saveEditorSettings(patch)
+    }
+  )
   ipcMain.handle(
     channels.SAVE_FILE,
     async (_, filePath: string, content: string): Promise<void> => {
@@ -440,6 +526,63 @@ function initialIpcMain(): void {
       const tempPath = `${filePath}.tmp`
       await fs.promises.writeFile(tempPath, JSON.stringify(lore, null, 2), 'utf8')
       await fs.promises.rename(tempPath, filePath)
+    }
+  )
+
+  // 关系图：读取小说目录下的 .relations.json
+  ipcMain.handle(
+    channels.READ_RELATIONS,
+    async (_, novelPath: string): Promise<ReadRelationsResult> => {
+      return await readRelationsFile(novelPath)
+    }
+  )
+
+  // 关系图：原子保存（内部按小说路径串行写入）
+  ipcMain.handle(
+    channels.SAVE_RELATIONS,
+    async (_, novelPath: string, data: RelationsFile): Promise<void> => {
+      await saveRelationsFile(novelPath, data)
+    }
+  )
+
+  // 关系图：把损坏文件重命名为备份，供界面“备份并重建”使用
+  ipcMain.handle(
+    channels.RECOVER_RELATIONS,
+    async (_, novelPath: string): Promise<string | null> => {
+      return await recoverRelationsFile(novelPath)
+    }
+  )
+
+  // 关系图：把渲染层生成的 PNG data URL 通过保存对话框写到磁盘
+  ipcMain.handle(
+    channels.EXPORT_RELATIONS_IMAGE,
+    async (event, payload: ExportRelationsImagePayload): Promise<ExportRelationsImageResult> => {
+      const parentWindow = BrowserWindow.fromWebContents(event.sender) ?? undefined
+      const options = {
+        title: '导出关系图',
+        defaultPath: payload.defaultFileName,
+        filters: [{ name: 'PNG 图片', extensions: ['png'] }]
+      }
+      // 有父窗口时使用模态保存对话框，否则退回无父窗口版本
+      const result = parentWindow
+        ? await dialog.showSaveDialog(parentWindow, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) {
+        return { canceled: true }
+      }
+
+      try {
+        // 只接受 PNG data URL，去掉前缀后按 Base64 写盘
+        const base64 = payload.dataUrl.replace(/^data:image\/png;base64,/, '')
+        if (!base64 || base64 === payload.dataUrl) {
+          return { canceled: false, error: '图片数据格式不正确' }
+        }
+        await fs.promises.writeFile(result.filePath, Buffer.from(base64, 'base64'))
+        return { canceled: false, filePath: result.filePath }
+      } catch (error) {
+        console.error('导出关系图失败:', error)
+        return { canceled: false, error: (error as Error).message }
+      }
     }
   )
 

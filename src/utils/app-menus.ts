@@ -34,6 +34,7 @@ export interface AppMenuGroup {
 export const AppMenuKeys = {
   openWorkspace: 'file:open-workspace',
   recentWorkspaces: 'file:recent-workspaces',
+  closeWorkspace: 'file:close-workspace',
   newNovel: 'file:new-novel',
   closeTab: 'file:close-tab',
   exportMarkdown: 'file:export-md',
@@ -47,7 +48,12 @@ export const AppMenuKeys = {
   devtools: 'view:devtools',
   createNameTool: 'create-name-tool',
   sayTool: 'say-tool',
+  randomTool: 'random-tool',
+  pluginsManager: 'plugins:manager',
+  pluginsOpenDirectory: 'plugins:open-directory',
+  pluginsRefresh: 'plugins:refresh',
   loreLibrary: 'lore:library',
+  loreRelations: 'lore:relations',
   loreCharacter: 'lore:character',
   loreScene: 'lore:scene',
   loreEquipment: 'lore:equipment',
@@ -69,6 +75,7 @@ export const appMenus: AppMenuGroup[] = [
         accelerator: 'CmdOrCtrl+O'
       },
       { key: AppMenuKeys.recentWorkspaces, label: '最近工作区…' },
+      { key: AppMenuKeys.closeWorkspace, label: '关闭工作区' },
       { key: AppMenuKeys.newNovel, label: '新建小说', accelerator: 'CmdOrCtrl+N' },
       { key: 'file:divider-1', type: 'separator' },
       { key: AppMenuKeys.closeTab, label: '关闭当前标签页', accelerator: 'CmdOrCtrl+W' },
@@ -132,7 +139,17 @@ export const appMenus: AppMenuGroup[] = [
     label: '工具',
     children: [
       { key: AppMenuKeys.createNameTool, label: '起名工具' },
-      { key: AppMenuKeys.sayTool, label: '说话工具' }
+      { key: AppMenuKeys.sayTool, label: '说话工具' },
+      { key: AppMenuKeys.randomTool, label: '随机工具' }
+    ]
+  },
+  {
+    key: 'menu-plugins',
+    label: '插件',
+    children: [
+      { key: AppMenuKeys.pluginsManager, label: '插件管理…' },
+      { key: AppMenuKeys.pluginsOpenDirectory, label: '打开插件目录' },
+      { key: AppMenuKeys.pluginsRefresh, label: '重新扫描插件' }
     ]
   },
   {
@@ -140,6 +157,7 @@ export const appMenus: AppMenuGroup[] = [
     label: '设定',
     children: [
       { key: AppMenuKeys.loreLibrary, label: '设定库' },
+      { key: AppMenuKeys.loreRelations, label: '关系图' },
       { key: 'lore:divider-1', type: 'separator' },
       { key: AppMenuKeys.loreCharacter, label: '人物' },
       { key: AppMenuKeys.loreScene, label: '场景' },

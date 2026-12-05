@@ -3,6 +3,8 @@ import { electronAPI } from '@electron-toolkit/preload'
 import { TreeDataNode } from 'antd'
 import { channels } from '../utils/channels'
 import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
+import type { WorkspaceState } from '../utils/workspace'
+import type { EditorSettings } from '../utils/editor-settings'
 import type { LoreFile } from '../utils/lore'
 import type {
   LoreAICompleteRequest,
@@ -17,11 +19,18 @@ import type {
 } from '../utils/lore-ai'
 import type { LoreAvatarResult } from '../utils/lore-avatar'
 import type {
+  ExportRelationsImagePayload,
+  ExportRelationsImageResult,
+  ReadRelationsResult,
+  RelationsFile
+} from '../utils/relations'
+import type {
   AIWritingStreamEvent,
   AIWritingStreamRequest,
   AIWritingStreamStartResult,
   AIWritingToolConfirmRequest
 } from '../utils/ai-writing'
+import type { PluginListResult } from '../utils/plugins'
 
 export interface IElectronWindowAPI {
   getDirectoryTree: (directoryPath: string) => Promise<TreeDataNode | undefined>
@@ -32,6 +41,11 @@ export interface IElectronWindowAPI {
   saveLore: (workspacePath: string, lore: LoreFile) => Promise<void>
   // 设定头像：由主进程读取工作区图片并转 data URL
   readLoreAvatar: (workspacePath: string, avatar: string) => Promise<LoreAvatarResult>
+  // 关系图：读取/保存小说目录下的 .relations.json，以及损坏备份与 PNG 导出
+  readRelations: (novelPath: string) => Promise<ReadRelationsResult>
+  saveRelations: (novelPath: string, data: RelationsFile) => Promise<void>
+  recoverRelations: (novelPath: string) => Promise<string | null>
+  exportRelationsImage: (payload: ExportRelationsImagePayload) => Promise<ExportRelationsImageResult>
   // AI 设定提取：读取设置 + 配置/提示词变更
   getLoreAISettings: () => Promise<LoreAISettings>
   updateLoreAISettings: (mutation: LoreAISettingsMutation) => Promise<LoreAISaveSettingsResult>
@@ -46,6 +60,15 @@ export interface IElectronWindowAPI {
   confirmWritingTool: (request: AIWritingToolConfirmRequest) => Promise<void>
   onWritingStreamEvent: (callback: (event: AIWritingStreamEvent) => void) => () => void
   openDirectoryDialog: () => Promise<string | undefined>
+  // 工作区历史：由主进程持久化，dev / preview / 打包版共享
+  getWorkspaceState: () => Promise<WorkspaceState>
+  rememberWorkspace: (workspacePath: string) => Promise<WorkspaceState>
+  removeWorkspace: (workspacePath: string) => Promise<WorkspaceState>
+  clearWorkspaceHistory: () => Promise<WorkspaceState>
+  importWorkspaceState: (state: WorkspaceState) => Promise<WorkspaceState>
+  // 编辑器偏好：AI 行内提示开关与自定义提示词
+  getEditorSettings: () => Promise<EditorSettings>
+  saveEditorSettings: (patch: EditorSettings) => Promise<EditorSettings>
   createDirectory: (parentPath: string, dirName: string) => Promise<string | undefined>
   createFile: (parentPath: string, fileName: string, content?: string) => Promise<string | undefined>
   deletePath: (targetPath: string) => Promise<boolean>
@@ -76,6 +99,12 @@ export interface IElectronWindowAPI {
   confirmClose: () => Promise<void>
   // 取消本次关闭（用户选择留在应用）
   cancelClose: () => Promise<void>
+  // 插件：扫描、启用状态与外部目录管理
+  listPlugins: () => Promise<PluginListResult>
+  setPluginEnabled: (pluginId: string, enabled: boolean) => Promise<PluginListResult>
+  addPluginRoot: () => Promise<PluginListResult | null>
+  removePluginRoot: (directory: string) => Promise<PluginListResult>
+  openPluginDirectory: (directory?: string) => Promise<void>
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
@@ -100,6 +129,24 @@ const api: IElectronWindowAPI = {
   // 读取设定头像（本地图片转 data URL）
   readLoreAvatar: (workspacePath: string, avatar: string): Promise<LoreAvatarResult> => {
     return ipcRenderer.invoke(channels.READ_LORE_AVATAR, { workspacePath, avatar })
+  },
+  // 读取小说关系图
+  readRelations: (novelPath: string): Promise<ReadRelationsResult> => {
+    return ipcRenderer.invoke(channels.READ_RELATIONS, novelPath)
+  },
+  // 保存小说关系图
+  saveRelations: (novelPath: string, data: RelationsFile): Promise<void> => {
+    return ipcRenderer.invoke(channels.SAVE_RELATIONS, novelPath, data)
+  },
+  // 备份损坏的关系图文件
+  recoverRelations: (novelPath: string): Promise<string | null> => {
+    return ipcRenderer.invoke(channels.RECOVER_RELATIONS, novelPath)
+  },
+  // 导出关系图 PNG
+  exportRelationsImage: (
+    payload: ExportRelationsImagePayload
+  ): Promise<ExportRelationsImageResult> => {
+    return ipcRenderer.invoke(channels.EXPORT_RELATIONS_IMAGE, payload)
   },
   // AI 设置（不含密钥明文）
   getLoreAISettings: (): Promise<LoreAISettings> => {
@@ -145,6 +192,28 @@ const api: IElectronWindowAPI = {
   // 打开目录选择对话框
   openDirectoryDialog: (): Promise<string | undefined> => {
     return ipcRenderer.invoke(channels.OPEN_DIRECTORY_DIALOG)
+  },
+  // 工作区历史：读取与更新都走主进程，避免 localStorage 按来源隔离
+  getWorkspaceState: (): Promise<WorkspaceState> => {
+    return ipcRenderer.invoke(channels.WORKSPACE_GET_STATE)
+  },
+  rememberWorkspace: (workspacePath: string): Promise<WorkspaceState> => {
+    return ipcRenderer.invoke(channels.WORKSPACE_REMEMBER, workspacePath)
+  },
+  removeWorkspace: (workspacePath: string): Promise<WorkspaceState> => {
+    return ipcRenderer.invoke(channels.WORKSPACE_REMOVE, workspacePath)
+  },
+  clearWorkspaceHistory: (): Promise<WorkspaceState> => {
+    return ipcRenderer.invoke(channels.WORKSPACE_CLEAR)
+  },
+  importWorkspaceState: (state: WorkspaceState): Promise<WorkspaceState> => {
+    return ipcRenderer.invoke(channels.WORKSPACE_IMPORT, state)
+  },
+  getEditorSettings: (): Promise<EditorSettings> => {
+    return ipcRenderer.invoke(channels.EDITOR_SETTINGS_GET)
+  },
+  saveEditorSettings: (patch: EditorSettings): Promise<EditorSettings> => {
+    return ipcRenderer.invoke(channels.EDITOR_SETTINGS_SAVE, patch)
   },
   // 创建目录
   createDirectory: (parentPath: string, dirName: string): Promise<string | undefined> => {
@@ -244,6 +313,26 @@ const api: IElectronWindowAPI = {
   // 取消关闭窗口
   cancelClose: (): Promise<void> => {
     return ipcRenderer.invoke('app:cancel-close')
+  },
+  // 插件：扫描
+  listPlugins: (): Promise<PluginListResult> => {
+    return ipcRenderer.invoke(channels.PLUGINS_LIST)
+  },
+  // 插件：启用/禁用
+  setPluginEnabled: (pluginId: string, enabled: boolean): Promise<PluginListResult> => {
+    return ipcRenderer.invoke(channels.PLUGINS_SET_ENABLED, pluginId, enabled)
+  },
+  // 插件：选择并添加外部目录
+  addPluginRoot: (): Promise<PluginListResult | null> => {
+    return ipcRenderer.invoke(channels.PLUGINS_ADD_ROOT)
+  },
+  // 插件：移除外部目录
+  removePluginRoot: (directory: string): Promise<PluginListResult> => {
+    return ipcRenderer.invoke(channels.PLUGINS_REMOVE_ROOT, directory)
+  },
+  // 插件：在系统文件管理器中打开目录
+  openPluginDirectory: (directory?: string): Promise<void> => {
+    return ipcRenderer.invoke(channels.PLUGINS_OPEN_DIRECTORY, directory)
   }
 }
 

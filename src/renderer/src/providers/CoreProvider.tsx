@@ -20,8 +20,16 @@ export type BusEvents = {
   'menu:export': ExportFormat
   'menu:export-picker': void
   'menu:reload': void
+  // 关闭工作区：菜单触发清空标签页，确认完成后回到选择页
+  'menu:close-workspace': void
+  'workspace:close': void
   // 打开设定库：type 为空表示打开全部，否则定位到对应类型
   'lore:open': { type?: string }
+  // 打开当前小说的关系图（由主编辑区决定目标小说）
+  'relations:open-active': void
+  // 插件：打开管理弹窗 / 重新扫描
+  'plugins:manager:open': void
+  'plugins:refresh': void
 }
 // 创建一个 Context
 const CoreContext = createContext<CoreProviderType | undefined>(void 0)

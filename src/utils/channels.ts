@@ -1,6 +1,15 @@
 export const channels = {
   GET_DIRECTORY_TREE: 'get-directory-tree',
   SET_WATCH_DIRECTORY: 'set-watch-directory',
+  // 工作区历史：由主进程持久化，dev / preview / 打包版共享
+  WORKSPACE_GET_STATE: 'workspace-get-state',
+  WORKSPACE_REMEMBER: 'workspace-remember',
+  WORKSPACE_REMOVE: 'workspace-remove',
+  WORKSPACE_CLEAR: 'workspace-clear',
+  WORKSPACE_IMPORT: 'workspace-import',
+  // 编辑器偏好：AI 行内提示开关与自定义提示词
+  EDITOR_SETTINGS_GET: 'editor-settings-get',
+  EDITOR_SETTINGS_SAVE: 'editor-settings-save',
   SAVE_FILE: 'save-file',
   READ_FILE: 'read-file',
   OPEN_DIRECTORY_DIALOG: 'open-directory-dialog',
@@ -9,6 +18,11 @@ export const channels = {
   SAVE_LORE: 'save-lore',
   // 设定头像：主进程读取工作区图片并转 data URL
   READ_LORE_AVATAR: 'read-lore-avatar',
+  // 关系图：小说目录 .relations.json 的读取、原子保存、损坏备份与 PNG 导出
+  READ_RELATIONS: 'read-relations',
+  SAVE_RELATIONS: 'save-relations',
+  RECOVER_RELATIONS: 'recover-relations',
+  EXPORT_RELATIONS_IMAGE: 'export-relations-image',
   // AI 设定提取：设置读取、配置/提示词变更与提取请求
   LORE_AI_GET_SETTINGS: 'lore-ai-get-settings',
   LORE_AI_SAVE_SETTINGS: 'lore-ai-save-settings',
@@ -22,5 +36,11 @@ export const channels = {
   // AI 写作：动作类工具的用户确认回传
   AI_WRITING_TOOL_CONFIRM: 'ai-writing-tool-confirm',
   // AI 配置：扫描提供商提供的模型列表
-  LORE_AI_LIST_MODELS: 'lore-ai-list-models'
+  LORE_AI_LIST_MODELS: 'lore-ai-list-models',
+  // 插件系统：扫描、启用状态、外部目录与资源打开
+  PLUGINS_LIST: 'plugins-list',
+  PLUGINS_SET_ENABLED: 'plugins-set-enabled',
+  PLUGINS_ADD_ROOT: 'plugins-add-root',
+  PLUGINS_REMOVE_ROOT: 'plugins-remove-root',
+  PLUGINS_OPEN_DIRECTORY: 'plugins-open-directory'
 }

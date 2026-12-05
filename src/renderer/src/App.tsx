@@ -10,13 +10,8 @@ import { BottomToolbarComponent } from './components/BottomToolbarComponent'
 import { WorkspaceSelector } from './components/WorkspaceSelector'
 import { WorkspaceHistoryList } from './components/WorkspaceHistoryList'
 import { LocalStorageKeys } from './utils/LocalStorageKeys'
-import {
-  addWorkspaceHistory,
-  clearWorkspaceHistory,
-  readWorkspaceHistory,
-  removeWorkspaceHistory,
-  type WorkspaceHistoryItem
-} from './utils/workspaceHistory'
+import { readWorkspaceHistory } from './utils/workspaceHistory'
+import type { WorkspaceHistoryItem } from '../../utils/workspace'
 import { useCore } from './providers/CoreProvider'
 import { LoreProvider } from './providers/LoreProvider'
 
@@ -71,37 +66,31 @@ function App(): JSX.Element {
     }
   }, [])
 
-  // 统一打开工作区入口：校验目录、更新当前工作区并写入历史
+  // 统一打开工作区入口：校验目录、更新当前工作区并写入主进程记录
   const openWorkspace = useCallback(async (path: string): Promise<boolean> => {
     const success = await loadWorkspaceTree(path)
     if (!success) {
-      // 路径失效：从历史中移除，同时清掉“上次工作区”记录
-      setWorkspaceHistory(removeWorkspaceHistory(path))
-      if (localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH) === path) {
-        localStorage.removeItem(LocalStorageKeys.WORKSPACE_PATH)
-      }
+      // 路径失效：从历史中移除，主进程会同时清掉“上次工作区”
+      const state = await window.api.removeWorkspace(path)
+      setWorkspaceHistory(state.history)
       message.error('工作区不存在或无法访问，已从历史中移除')
       return false
     }
 
-    localStorage.setItem(LocalStorageKeys.WORKSPACE_PATH, path)
-    setWorkspaceHistory(addWorkspaceHistory(path))
+    // 记录成功打开：写入上次路径并置顶历史
+    const state = await window.api.rememberWorkspace(path)
+    setWorkspaceHistory(state.history)
     return true
   }, [loadWorkspaceTree])
 
   // 从历史中移除工作区（不删除磁盘文件）
   const handleRemoveWorkspaceHistory = useCallback((path: string): void => {
-    setWorkspaceHistory(removeWorkspaceHistory(path))
-    // 避免下次启动仍自动打开被移除的记录
-    if (localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH) === path) {
-      localStorage.removeItem(LocalStorageKeys.WORKSPACE_PATH)
-    }
+    void window.api.removeWorkspace(path).then((state) => setWorkspaceHistory(state.history))
   }, [])
 
   // 清空工作区历史
   const handleClearWorkspaceHistory = useCallback((): void => {
-    setWorkspaceHistory(clearWorkspaceHistory())
-    localStorage.removeItem(LocalStorageKeys.WORKSPACE_PATH)
+    void window.api.clearWorkspaceHistory().then((state) => setWorkspaceHistory(state.history))
   }, [])
 
   // 刷新文件树
@@ -124,6 +113,14 @@ function App(): JSX.Element {
       case 'file:recent-workspaces':
         // 打开“最近工作区”弹窗
         setShowWorkspaceHistory(true)
+        break
+      case 'file:close-workspace':
+        if (!workspacePath) {
+          message.info('当前没有打开的工作区')
+          break
+        }
+        // 交给主编辑区检查未保存修改并清空标签页，完成后通知外层回到选择页
+        core.bus.emit('menu:close-workspace')
         break
       case 'file:new-novel':
         // 交给资源管理器弹出新建小说对话框
@@ -174,9 +171,30 @@ function App(): JSX.Element {
       case 'say-tool':
         core.bus.emit('top-toolbar:window:open', { key, name: '说话工具' })
         break
+      case 'random-tool':
+        core.bus.emit('top-toolbar:window:open', { key, name: '随机工具' })
+        break
+      case 'plugins:manager':
+        // 由插件 Provider 打开管理弹窗
+        core.bus.emit('plugins:manager:open')
+        break
+      case 'plugins:open-directory':
+        // 打开默认插件目录，便于放入本地插件
+        void window.api.openPluginDirectory().catch((error: unknown) => {
+          message.error(error instanceof Error ? error.message : '无法打开插件目录')
+        })
+        break
+      case 'plugins:refresh':
+        // 通知插件 Provider 重新扫描
+        core.bus.emit('plugins:refresh')
+        break
       case 'lore:library':
         // 打开设定库（不限定类型）
         core.bus.emit('lore:open', {})
+        break
+      case 'lore:relations':
+        // 打开当前小说的关系图；由主编辑区决定目标小说
+        core.bus.emit('relations:open-active')
         break
       case 'lore:character':
         core.bus.emit('lore:open', { type: 'character' })
@@ -239,24 +257,33 @@ function App(): JSX.Element {
     return unsubscribe
   }, [handleMenuClick])
 
+  // 主编辑区确认关闭工作区后，回到工作区选择页
+  useEffect(() => {
+    const handleWorkspaceClose = (): void => {
+      setWorkspacePath(undefined)
+      setTreeDataNode(undefined)
+    }
+    core.bus.on('workspace:close', handleWorkspaceClose)
+    return () => core.bus.off('workspace:close', handleWorkspaceClose)
+  }, [core])
+
   // 工作区选中回调：统一走 openWorkspace（负责校验并写入历史）
   const handleWorkspaceSelected = (path: string): void => {
     void openWorkspace(path)
   }
 
-  // 初始化：优先自动打开上次工作区，没有则取历史第一条
+  // 初始化：从主进程读取上次工作区与历史，没有则停留在选择页
   useEffect(() => {
     const initializeWorkspace = async (): Promise<void> => {
-      const savedPath = localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH)
-      let history = readWorkspaceHistory()
+      // 旧版本把记录存在 localStorage：首次升级时导入，之后统一由主进程持久化
+      const legacyPath = localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH) ?? ''
+      const state = await window.api.importWorkspaceState({
+        lastWorkspacePath: legacyPath,
+        history: readWorkspaceHistory()
+      })
+      setWorkspaceHistory(state.history)
 
-      // 兼容旧版本：把单独的 WORKSPACE_PATH 迁移成一条历史记录
-      if (savedPath && !history.some((item) => item.path === savedPath)) {
-        history = addWorkspaceHistory(savedPath)
-      }
-      setWorkspaceHistory(history)
-
-      const candidate = savedPath ?? history[0]?.path
+      const candidate = state.lastWorkspacePath || state.history[0]?.path
       if (candidate) {
         // 路径失效时 openWorkspace 会提示并清理记录，随后停留在选择页
         await openWorkspace(candidate)
