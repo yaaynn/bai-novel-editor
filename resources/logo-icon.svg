@@ -1,0 +1,69 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="iconTitle iconDesc">
+  <title id="iconTitle">白之书 图标</title>
+  <desc id="iconDesc">白色圆角底板铺满画布、四角外透明，底板上是一本摊开的书和一支带电路纹路的电子羽毛笔。</desc>
+
+  <!-- 渐变定义：羽片由笔尖深蓝向羽梢亮蓝过渡 -->
+  <defs>
+    <linearGradient id="vaneGrad" x1="250" y1="330" x2="372" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1D4ED8"/>
+      <stop offset="1" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 白色圆角底板：铺满整个 512 画布，圆角半径按原 112/480 比例放大到 120，
+       圆角之外的四个角保持透明，由导出的 PNG alpha 通道承载 -->
+  <rect x="0" y="0" width="512" height="512" rx="120" fill="#FFFFFF"/>
+
+  <!-- 背景轨道：弱化的灵感弧线，不抢主体 -->
+  <path d="M 126 286 C 132 168 380 150 386 262" stroke="#DBEAFE" stroke-width="6" stroke-linecap="round"/>
+  <circle cx="126" cy="286" r="7" fill="#BFDBFE"/>
+  <circle cx="386" cy="262" r="7" fill="#BFDBFE"/>
+
+  <!-- 摊开的书：两页白纸 + 深墨描边，书脊固定在 x=256 -->
+  <g stroke="#0F172A" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M 118 316 C 166 290 216 294 250 318 L 250 400 C 216 380 166 376 118 400 Z" fill="#FFFFFF"/>
+    <path d="M 394 316 C 346 290 296 294 262 318 L 262 400 C 296 380 346 376 394 400 Z" fill="#FFFFFF"/>
+  </g>
+  <!-- 书脊 -->
+  <path d="M 256 318 L 256 400" stroke="#0F172A" stroke-width="11" stroke-linecap="round"/>
+
+  <!-- 书页上的文字暗示线：每页一长一短，克制不杂乱 -->
+  <g stroke="#94A3B8" stroke-width="5" stroke-linecap="round" stroke-opacity="0.9">
+    <path d="M 146 346 C 176 334 206 334 230 348"/>
+    <path d="M 152 368 C 176 358 202 358 222 368"/>
+    <path d="M 282 348 C 306 334 336 334 366 346"/>
+    <path d="M 290 368 C 310 358 336 358 360 368"/>
+  </g>
+
+  <!-- 电子羽毛笔羽片：修长流线型，沿羽轴两侧收窄 -->
+  <path d="M 364 124
+           C 332 116 292 162 272 218
+           C 254 268 246 300 254 322
+           C 274 308 312 268 336 216
+           C 358 168 378 140 364 124 Z"
+        fill="url(#vaneGrad)" stroke="#1D4ED8" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- 羽轴：亮蓝色中心线，从羽梢贯穿到笔尖 -->
+  <path d="M 256 330 C 288 262 326 190 364 124"
+        stroke="#E0F2FE" stroke-width="6" stroke-linecap="round" stroke-opacity="0.95"/>
+
+  <!-- 羽枝：统一弧度的浅色分叉，只保留四根保持干净 -->
+  <g stroke="#DBEAFE" stroke-width="3" stroke-linecap="round" stroke-opacity="0.9">
+    <path d="M 274 286 C 264 274 258 262 255 248"/>
+    <path d="M 290 250 C 280 238 272 224 268 208"/>
+    <path d="M 308 212 C 298 200 291 188 287 174"/>
+    <path d="M 328 172 C 320 162 315 152 313 140"/>
+  </g>
+
+  <!-- 电路纹路：与羽枝同向的青色走线 + 三个节点，和羽枝合并为一套细节 -->
+  <path d="M 268 300 L 284 282 L 300 272 L 314 252"
+        stroke="#22D3EE" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <g fill="#22D3EE">
+    <circle cx="268" cy="300" r="4.5"/>
+    <circle cx="300" cy="272" r="4.5"/>
+    <circle cx="314" cy="252" r="4.5"/>
+  </g>
+
+  <!-- 笔尖：深色三角，落点对准书脊、轻轻压在书页上 -->
+  <path d="M 249 318 L 256 340 L 263 318 Z" fill="#0F172A"/>
+</svg>
