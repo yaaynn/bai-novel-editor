@@ -1,0 +1,24 @@
+/* 关系图画布的少量定制样式，其余交互由 React Flow 自带样式提供 */
+
+/* 节点连接柄：默认使用类型色边框，悬停时使用主题蓝 */
+.relation-node .relation-handle {
+  width: 10px;
+  height: 10px;
+  border: 2px solid #94a3b8;
+  background: #fff;
+}
+
+.relation-node:hover .relation-handle {
+  border-color: #1677ff;
+}
+
+/* 选中的连线加粗并高亮，便于确认当前编辑对象 */
+.react-flow__edge.selected .react-flow__edge-path {
+  stroke: #1677ff !important;
+  stroke-width: 2 !important;
+}
+
+/* 连线标签使用白底，避免压在网格上难以辨认 */
+.react-flow__edge-textbg {
+  fill: #ffffff;
+}
