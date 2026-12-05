@@ -8,4 +8,6 @@ build
 .idea
 .trae
 .screenshots
+test-results
+playwright-report
  

@@ -66,6 +66,11 @@ import { PLUGIN_SCHEME } from '../utils/plugins'
 // 插件资源协议必须在 app ready 之前注册
 registerPluginScheme()
 
+// E2E 测试可通过环境变量指定独立的数据目录，避免测试读写日常使用的真实数据
+if (process.env['NOVEL_EDITOR_USER_DATA']) {
+  app.setPath('userData', process.env['NOVEL_EDITOR_USER_DATA'])
+}
+
 /**
  * 主进程侧的文件树节点类型。
  * 主进程不依赖 antd（渲染层 UI 库），这里定义结构兼容的最小类型，
