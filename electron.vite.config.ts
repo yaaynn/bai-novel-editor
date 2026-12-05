@@ -70,6 +70,12 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()]
   },
   renderer: {
+    // 固定开发端口：Vite 默认在端口占用时自动换端口，而 localStorage 按来源隔离，
+    // 换端口会导致 AI 提示开关等本地设置看起来被重置。
+    server: {
+      port: 5173,
+      strictPort: true
+    },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src')
