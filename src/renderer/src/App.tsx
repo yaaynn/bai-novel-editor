@@ -70,27 +70,41 @@ function App(): JSX.Element {
   const openWorkspace = useCallback(async (path: string): Promise<boolean> => {
     const success = await loadWorkspaceTree(path)
     if (!success) {
-      // 路径失效：从历史中移除，主进程会同时清掉“上次工作区”
-      const state = await window.api.removeWorkspace(path)
-      setWorkspaceHistory(state.history)
+      // 路径失效：尝试从历史中移除（主进程会同时清掉“上次工作区”）
+      try {
+        const state = await window.api.removeWorkspace(path)
+        setWorkspaceHistory(state.history)
+      } catch {
+        // 历史文件不可写时仅提示，不让异常中断后续流程
+      }
       message.error('工作区不存在或无法访问，已从历史中移除')
       return false
     }
 
-    // 记录成功打开：写入上次路径并置顶历史
-    const state = await window.api.rememberWorkspace(path)
-    setWorkspaceHistory(state.history)
+    // 记录成功打开：写入上次路径并置顶历史；持久化失败不影响本次打开
+    try {
+      const state = await window.api.rememberWorkspace(path)
+      setWorkspaceHistory(state.history)
+    } catch {
+      message.warning('工作区已打开，但最近打开记录保存失败')
+    }
     return true
   }, [loadWorkspaceTree])
 
   // 从历史中移除工作区（不删除磁盘文件）
   const handleRemoveWorkspaceHistory = useCallback((path: string): void => {
-    void window.api.removeWorkspace(path).then((state) => setWorkspaceHistory(state.history))
+    void window.api
+      .removeWorkspace(path)
+      .then((state) => setWorkspaceHistory(state.history))
+      .catch(() => message.error('无法更新最近工作区，请检查应用数据目录权限'))
   }, [])
 
   // 清空工作区历史
   const handleClearWorkspaceHistory = useCallback((): void => {
-    void window.api.clearWorkspaceHistory().then((state) => setWorkspaceHistory(state.history))
+    void window.api
+      .clearWorkspaceHistory()
+      .then((state) => setWorkspaceHistory(state.history))
+      .catch(() => message.error('无法清空最近工作区，请检查应用数据目录权限'))
   }, [])
 
   // 刷新文件树
@@ -275,25 +289,33 @@ function App(): JSX.Element {
   // 初始化：从主进程读取上次工作区与历史，没有则停留在选择页
   useEffect(() => {
     const initializeWorkspace = async (): Promise<void> => {
-      // 旧版本把记录存在 localStorage：首次升级时导入，之后统一由主进程持久化
-      const legacyPath = localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH) ?? ''
-      const state = await window.api.importWorkspaceState({
-        lastWorkspacePath: legacyPath,
-        history: readWorkspaceHistory()
-      })
-      setWorkspaceHistory(state.history)
+      try {
+        // 旧版本把记录存在 localStorage：首次升级时导入，之后统一由主进程持久化
+        const legacyPath = localStorage.getItem(LocalStorageKeys.WORKSPACE_PATH) ?? ''
+        const state = await window.api.importWorkspaceState({
+          lastWorkspacePath: legacyPath,
+          history: readWorkspaceHistory()
+        })
+        setWorkspaceHistory(state.history)
 
-      const candidate = state.lastWorkspacePath || state.history[0]?.path
-      if (candidate) {
-        // 路径失效时 openWorkspace 会提示并清理记录，随后停留在选择页
-        await openWorkspace(candidate)
+        const candidate = state.lastWorkspacePath || state.history[0]?.path
+        if (candidate) {
+          // 路径失效时 openWorkspace 会提示并清理记录，随后停留在选择页
+          await openWorkspace(candidate)
+        }
+      } catch (error) {
+        // 历史文件不可读/不可写等异常：忽略历史记录，回退到工作区选择页
+        console.error('初始化工作区失败:', error)
+        setWorkspaceHistory([])
+        message.warning('读取最近工作区失败，请手动选择工作区')
+      } finally {
+        // 无论成功失败都退出加载态，避免永久卡在“正在打开上次的工作区”
+        setIsInitializing(false)
       }
-      setIsInitializing(false)
     }
 
     void initializeWorkspace()
     // 仅首次挂载执行一次
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // 启动时检查上次工作区，显示加载态避免闪一下选择页
