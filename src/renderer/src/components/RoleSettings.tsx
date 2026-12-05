@@ -163,7 +163,7 @@ export const RoleSettings = (props: RoleSettingsProps): JSX.Element => {
             <br />
             如果没有单位，保留冒号后为空，如 <code>血型:</code>。
             <br />
-            没有单位的属性会显示为 "未知"。
+            没有单位的属性会显示为“未知”。
           </Text>
         </Card>
 

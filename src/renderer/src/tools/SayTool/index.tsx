@@ -304,7 +304,6 @@ export const SayTool = (): JSX.Element => {
   useEffect(() => {
     updateUserOptions(speakerNames)
     // updateUserOptions 只依赖传入的候选列表，无需加入依赖
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [speakerNames])
 
   // 已保存列表里若存在与角色库同名的旧数据，从手动列表移除；它们仍作为受保护的角色项显示

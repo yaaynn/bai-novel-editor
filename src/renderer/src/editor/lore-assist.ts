@@ -132,7 +132,7 @@ function findEntityAt(
 /** 取条目的一句话简介：优先 summary，其次截取正文前 80 字 */
 function pickSummary(entity: LoreEntity): string {
   if (entity.summary.trim()) return entity.summary.trim()
-  const plain = entity.description.replace(/[#>*`\-\[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+  const plain = entity.description.replace(/[#>*`\-[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
   return plain.slice(0, 80)
 }
 

@@ -238,7 +238,6 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
       }, 120)
       return () => window.clearTimeout(timer)
       // 只在搜索词或激活状态变化时定位，避免拖拽节点时反复触发
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [active, matchedNodeIds])
 
     /** 拖动结束：把当前坐标上报给外层持久化 */

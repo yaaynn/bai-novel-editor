@@ -1,7 +1,8 @@
+import { JSX } from 'react'
 import { Previews } from '@react-buddy/ide-toolbox'
 import { PaletteTree } from './palette'
 
-const ComponentPreviews = () => {
+const ComponentPreviews = (): JSX.Element => {
   return <Previews palette={<PaletteTree />}></Previews>
 }
 

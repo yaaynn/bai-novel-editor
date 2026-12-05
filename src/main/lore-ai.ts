@@ -580,7 +580,8 @@ export async function updateLoreAISettings(
   }
 
   const stored = await readStoredSettings()
-  let error: string | null = null
+  // 各分支（含 default）都会赋值，这里无需初始值
+  let error: string | null
 
   switch (mutation.type) {
     case 'save-profile':

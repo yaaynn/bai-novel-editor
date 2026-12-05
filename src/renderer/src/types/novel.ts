@@ -114,7 +114,8 @@ export async function parseChapterFile(content: string): Promise<ChapterFile> {
     }
     return data
   } catch (error) {
-    throw new Error('Failed to parse .chapter file: ' + (error as Error).message)
+    // 保留原始错误作为 cause，便于上层排查解析失败原因
+    throw new Error('Failed to parse .chapter file: ' + (error as Error).message, { cause: error })
   }
 }
 

@@ -76,7 +76,7 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   }, [props.roleFile.roles, searchText])
 
   // 选择角色
-  const handleSelectRole = (selectedRole: Role) => {
+  const handleSelectRole = (selectedRole: Role): void => {
     props.onSelectRole?.(selectedRole)
   }
 
@@ -234,7 +234,7 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   const globalAttributes = props.roleFile.attributes || []
 
   // 渲染角色列表项
-  const renderRoleItem = (itemRole: Role) => {
+  const renderRoleItem = (itemRole: Role): JSX.Element => {
     const isActive = itemRole.id === role.id
     return (
       <div

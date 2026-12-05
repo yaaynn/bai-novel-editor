@@ -1,8 +1,7 @@
-import { Fragment } from 'react'
+import { Fragment, JSX } from 'react'
 import { Category, Component, Variant, Palette } from '@react-buddy/ide-toolbox'
-import AntdPalette from '@react-buddy/palette-antd'
 
-export const PaletteTree = () => (
+export const PaletteTree = (): JSX.Element => (
   <Palette>
     <Category name="App">
       <Component name="Loader">
@@ -14,6 +13,6 @@ export const PaletteTree = () => (
   </Palette>
 )
 
-export function ExampleLoaderComponent() {
+export function ExampleLoaderComponent(): JSX.Element {
   return <Fragment>Loading...</Fragment>
 }

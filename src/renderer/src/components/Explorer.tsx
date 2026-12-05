@@ -114,6 +114,15 @@ interface NewFileModalState {
   type: 'file' | 'folder' | 'novel' | 'role'
 }
 
+// 右键菜单项配置（title 为 '-' 时渲染为分隔线）
+interface ExplorerMenuItem {
+  key: string
+  icon: JSX.Element
+  title: string
+  onClick: () => void
+  danger?: boolean
+}
+
 export interface ExplorerProps {
   fileTreeDataNode: TreeDataNode[]
   workspacePath?: string
@@ -468,18 +477,12 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   // 右键菜单项
-  const getMenuItems = () => {
+  const getMenuItems = (): ExplorerMenuItem[] => {
     const isFolder = contextMenu.targetNode && !contextMenu.targetNode.isLeaf
     const isChapterFolder = contextMenu.targetNode?.isChapterFolder
     const nodeTitle = contextMenu.targetNode?.title as string
     const isRoleFile = nodeTitle?.endsWith('.role')
-    const items: Array<{
-      key: string
-      icon: JSX.Element
-      title: string
-      onClick: () => void
-      danger?: boolean
-    }> = []
+    const items: ExplorerMenuItem[] = []
 
     if (isFolder && !isChapterFolder) {
       // 普通文件夹
@@ -489,7 +492,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         { key: 'newNovel', icon: <BookOutlined />, title: '新建小说', onClick: () => openNewItemModal('novel') },
         { key: 'newRole', icon: <UserOutlined />, title: '新建角色文件', onClick: () => openNewItemModal('role') }
       )
-      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
 
     if (isChapterFolder) {
@@ -498,7 +501,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         { key: 'openNovel', icon: <BookOutlined />, title: '打开小说', onClick: () => props.onOpenNovel?.(contextMenu.targetNode!.key as string) },
         { key: 'novelSettings', icon: <FileTextOutlined />, title: '小说设置', onClick: handleOpenSettings }
       )
-      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
 
     if (isRoleFile) {
@@ -510,14 +513,14 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           core.bus.emit('explorer:open-role', contextMenu.targetNode!.key as string)
         }}
       )
-      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} } as any)
+      items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
 
     items.push(
       { key: 'rename', icon: <FileTextOutlined />, title: '重命名', onClick: handleRename },
       { key: 'delete', icon: <FileTextOutlined />, title: '删除', onClick: handleDelete, danger: true }
     )
-    items.push({ key: 'sep2', icon: <></>, title: '-', onClick: () => {} } as any)
+    items.push({ key: 'sep2', icon: <></>, title: '-', onClick: () => {} })
     items.push({ key: 'openInExplorer', icon: <FolderOpenOutlined />, title: '在文件资源管理器中打开', onClick: handleOpenInExplorer })
 
     return items

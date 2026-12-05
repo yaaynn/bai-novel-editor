@@ -357,7 +357,7 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
         {!hasVolumes ? (
           <div className='flex flex-col items-center justify-center h-full text-gray-400'>
             <FolderOutlined style={{ fontSize: 48 }} />
-            <p className='mt-4'>暂无卷，点击上方"添加"按钮创建</p>
+            <p className='mt-4'>暂无卷，点击上方“添加”按钮创建</p>
           </div>
         ) : (
           <div className='px-2 py-2'>

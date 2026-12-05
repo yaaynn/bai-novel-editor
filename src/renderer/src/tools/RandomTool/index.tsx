@@ -83,7 +83,8 @@ function randomBelow(maxExclusive: number): number {
   }
   const limit = Math.floor(0x100000000 / maxExclusive) * maxExclusive
   const buffer = new Uint32Array(1)
-  let value = 0
+  // 循环体内先赋值再判断，此处无需初始值
+  let value: number
   do {
     crypto.getRandomValues(buffer)
     value = buffer[0]

@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { InitialHookStatus } from '@react-buddy/ide-toolbox'
 
 export const useInitial: () => InitialHookStatus = () => {
-  const [status, setStatus] = useState<InitialHookStatus>({
+  // 当前仅需读取初始状态，暂不提供更新入口
+  const [status] = useState<InitialHookStatus>({
     loading: false,
     error: false
   })
