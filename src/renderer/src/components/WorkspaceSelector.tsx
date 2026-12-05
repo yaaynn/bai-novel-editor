@@ -2,7 +2,7 @@ import { FolderOpenOutlined } from '@ant-design/icons'
 import { Button, Card, Typography } from 'antd'
 import { JSX } from 'react'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
-import type { WorkspaceHistoryItem } from '../utils/workspaceHistory'
+import type { WorkspaceHistoryItem } from '../../../utils/workspace'
 
 const { Text } = Typography
 

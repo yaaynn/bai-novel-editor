@@ -1,10 +1,8 @@
 import { DeleteOutlined, FolderOpenOutlined } from '@ant-design/icons'
 import { Button, Popconfirm, Tooltip, Typography } from 'antd'
 import { JSX } from 'react'
-import {
-  WorkspaceHistoryItem,
-  formatLastOpened
-} from '../utils/workspaceHistory'
+import { formatLastOpened } from '../utils/workspaceHistory'
+import type { WorkspaceHistoryItem } from '../../../utils/workspace'
 
 const { Text } = Typography
 

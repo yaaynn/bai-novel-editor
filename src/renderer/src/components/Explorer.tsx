@@ -177,6 +177,17 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   // 点击节点
   const handleSelect: TreeProps['onSelect'] = (_, info) => {
     const node = info.node as ExplorerTreeNode
+    const nodeKey = String(node.key)
+
+    // 点击普通文件夹名称也切换展开/收起；章节文件夹、小说保持点击打开
+    if (!node.isLeaf && !node.isNovel && !node.isChapterFolder) {
+      setExpandedKeys((keys) =>
+        keys.includes(nodeKey)
+          ? keys.filter((key) => key !== nodeKey)
+          : [...keys, nodeKey]
+      )
+    }
+
     if (info.selected) {
       const nodeTitle = node.title as string
 
@@ -588,6 +599,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
             // 展开时箭头向下，收起时向右，避免图标状态不变
             switcherIcon={({ expanded }) => <DownOutlined rotate={expanded ? 0 : -90} />}
             treeData={props.fileTreeDataNode}
+            // 受控展开：点击文件夹名称与箭头都能展开/收起
+            expandedKeys={expandedKeys}
             onSelect={handleSelect}
             onRightClick={handleRightClick}
             onExpand={(keys) => setExpandedKeys(keys.map(String))}
