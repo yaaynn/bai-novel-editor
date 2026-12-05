@@ -29,6 +29,7 @@ import {
   AI_WRITING_MAX_HISTORY,
   AI_WRITING_MAX_MEMORY_LENGTH,
   AI_WRITING_MAX_MESSAGE_LENGTH,
+  AI_WRITING_MAX_OUTLINE_LENGTH,
   AI_WRITING_MAX_SELECTION_LENGTH,
   AI_WRITING_SELECTION_MODES,
   normalizeAIWritingContextSettings,
@@ -42,6 +43,7 @@ import {
 import {
   AI_WRITING_TOOL_DEFINITIONS,
   AI_WRITING_TOOL_GUIDANCE,
+  buildRelationsWritingContext,
   isActionWritingTool,
   isKnownWritingTool,
   runReadOnlyWritingTool
@@ -1446,6 +1448,9 @@ export async function startAIWritingStream(
     return { success: false, error: '当前模式需要先选中正文' }
   }
 
+  // 工具生成模式：只使用调用方提供的系统提示，避免写作指令干扰结构化输出
+  const toolPurpose = request.purpose === 'tool'
+
   // 上下文只保留用户设置的长度，避免超出模型上下文
   const before =
     context.beforeLength > 0 && typeof request.before === 'string'
@@ -1466,9 +1471,9 @@ export async function startAIWritingStream(
       ? Math.min(8192, Math.max(256, Math.round(request.maxTokens)))
       : undefined
 
-  // 用户留空发送时，按模式补上默认提示词
+  // 用户留空发送时，按模式补上默认提示词；工具生成不使用写作默认提示
   const lastMessage = built.messages[built.messages.length - 1]
-  if (!lastMessage.content.trim()) lastMessage.content = MODE_DEFAULT_PROMPTS[mode]
+  if (!toolPurpose && !lastMessage.content.trim()) lastMessage.content = MODE_DEFAULT_PROMPTS[mode]
 
   // 写作面板可临时指定提供商与模型；未指定时使用任务默认配置
   const config = await resolveAIConfig('writing', {
@@ -1477,7 +1482,10 @@ export async function startAIWritingStream(
   })
   if (!config.success) return { success: false, error: config.error }
 
-  const systemPrompt = await resolveSystemPrompt('writing')
+  // 调用方（例如行内续写建议）可传入自定义系统提示词；否则使用写作任务配置
+  const requestSystemPrompt =
+    typeof request.systemPrompt === 'string' ? request.systemPrompt.trim().slice(0, 4000) : ''
+  const systemPrompt = requestSystemPrompt || (await resolveSystemPrompt('writing'))
   // 背景块按上下文设置组合，关闭的项不进入提示，减少无关 token
   const backgroundLines = ['写作背景：']
   if (context.includeChapterTitle) {
@@ -1493,14 +1501,32 @@ export async function startAIWritingStream(
     backgroundLines.push('后文：', after || '（无）')
   }
 
-  // Agent 模式需要小说目录才能读取章节；缺失时停用工具
+  // Agent 模式需要小说目录才能读取章节；工具生成模式下始终停用
   const novelPath = typeof request.novelPath === 'string' ? request.novelPath.trim() : ''
   // 设定库位于工作区根目录；未提供时回退小说目录，兼容旧数据
   const workspacePath =
     typeof request.workspacePath === 'string' && request.workspacePath.trim()
       ? request.workspacePath.trim()
       : novelPath
-  let useAgent = request.agentMode === true && Boolean(novelPath)
+  let useAgent = !toolPurpose && request.agentMode === true && Boolean(novelPath)
+
+  // 关系图资料：开关开启时按当前章节选择版本；读取失败或为空时只提示，不影响写作
+  const includeRelations = !toolPurpose && request.includeRelations === true && Boolean(novelPath)
+  const relationsContext = includeRelations
+    ? await buildRelationsWritingContext(
+        novelPath,
+        workspacePath,
+        typeof request.chapterId === 'string' ? request.chapterId : undefined
+      )
+    : ''
+  if (includeRelations && !relationsContext) {
+    emit({ requestId, type: 'notice', message: '未找到可用的关系图，本次写作未携带关系资料' })
+  }
+
+  // 故事大纲：总大纲与当前卷大纲由渲染层拼好；工具生成模式不使用
+  const outline = !toolPurpose && typeof request.outline === 'string'
+    ? request.outline.trim().slice(0, AI_WRITING_MAX_OUTLINE_LENGTH)
+    : ''
 
   // 长期写作偏好：限制长度后作为独立一节加入系统提示
   const memory =
@@ -1508,17 +1534,25 @@ export async function startAIWritingStream(
       ? request.memory.trim().slice(0, AI_WRITING_MAX_MEMORY_LENGTH)
       : ''
 
-  // 系统提示词：Agent 开启时附加工具使用说明
-  const systemContentParts = [
-    systemPrompt,
-    '',
-    '你将通过多轮对话协助用户写作。用户消息是写作要求；没有要求时按写作背景续写。',
-    '只输出正文，不要输出解释、标题或 Markdown 代码块。',
-    `当前模式：${mode}。${WRITING_MODE_RULES[mode]}`,
-    '',
-    ...backgroundLines
-  ]
-  if (memory) {
+  // 系统提示词：工具生成只使用调用方提示；写作模式追加写作指令与背景
+  const systemContentParts = toolPurpose
+    ? [systemPrompt]
+    : [
+        systemPrompt,
+        '',
+        '你将通过多轮对话协助用户写作。用户消息是写作要求；没有要求时按写作背景续写。',
+        '只输出正文，不要输出解释、标题或 Markdown 代码块。',
+        `当前模式：${mode}。${WRITING_MODE_RULES[mode]}`,
+        '',
+        ...backgroundLines
+      ]
+  // 关系图摘要作为独立资料块，放在写作背景之后、长期偏好之前
+  if (relationsContext) systemContentParts.push('', relationsContext)
+  // 故事大纲仅作背景参考，避免模型把大纲原文写进正文
+  if (outline) {
+    systemContentParts.push('', '【故事大纲（仅作背景参考，不要直接复述）】', outline)
+  }
+  if (!toolPurpose && memory) {
     systemContentParts.push('', '【作者的长期写作偏好】', memory)
   }
   if (useAgent) systemContentParts.push('', AI_WRITING_TOOL_GUIDANCE)

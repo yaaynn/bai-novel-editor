@@ -43,6 +43,11 @@ export interface AIWritingStreamRequest {
   chapterTitle?: string
   /** 本次写作模式；缺省按自由模式处理 */
   mode?: AIWritingMode
+  /**
+   * 本次请求的系统提示词；提供时替代写作任务的默认系统提示。
+   * 行内 AI 建议用它实现自定义提示词。
+   */
+  systemPrompt?: string
   /** 临时指定的配置 id；缺省使用写作任务的默认配置 */
   profileId?: string
   /** 临时指定的模型；必须在配置的启用模型内 */
@@ -59,8 +64,22 @@ export interface AIWritingStreamRequest {
   workspacePath?: string
   /** 是否开启 Agent 工具调用；缺省关闭 */
   agentMode?: boolean
+  /**
+   * 生成用途：writing（默认写作）或 tool（工具生成）。
+   * tool 模式下主进程只使用请求自带的系统提示词与消息，不追加写作指令与写作背景。
+   */
+  purpose?: 'writing' | 'tool'
   /** 作者的长期写作偏好；会拼入系统提示 */
   memory?: string
+  /** 是否携带当前小说的关系图摘要；缺省不携带 */
+  includeRelations?: boolean
+  /** 当前章节 id：用于选择与章节绑定的关系图版本 */
+  chapterId?: string
+  /**
+   * 故事大纲：总大纲与当前卷大纲拼成的背景资料。
+   * 仅写作模式使用，工具生成模式忽略。
+   */
+  outline?: string
 }
 
 /** 引用类型：选区、章节或设定条目 */
@@ -88,6 +107,12 @@ export const AI_WRITING_MAX_REFERENCES_LENGTH = 12000
 
 /** 长期写作偏好的最大字数 */
 export const AI_WRITING_MAX_MEMORY_LENGTH = 2000
+
+/** 关系图摘要拼入系统提示的最大字数 */
+export const AI_WRITING_MAX_RELATIONS_LENGTH = 4000
+
+/** 故事大纲拼入系统提示的最大字数 */
+export const AI_WRITING_MAX_OUTLINE_LENGTH = 8000
 
 /** 引用类型的中文说明：拼装资料块时使用 */
 const REFERENCE_TYPE_LABELS: Record<AIWritingReferenceType, string> = {

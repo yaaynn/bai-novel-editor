@@ -52,8 +52,12 @@ interface AIWritingPanelProps {
   novelPath: string
   /** 当前章节标题，帮助模型理解场景 */
   chapterTitle: string
+  /** 当前章节 id：用于选择与章节绑定的关系图版本 */
+  chapterId: string
   /** 全书卷与章节：用于“引用章节” */
   chapterVolumes: VolumeInfo[]
+  /** 故事大纲：全书总大纲 + 当前卷大纲；为空表示没有可用大纲 */
+  outlineContext?: string
   /** 关闭右侧面板 */
   onClose: () => void
 }
@@ -473,7 +477,9 @@ export const AIWritingPanel = ({
   bridge,
   novelPath,
   chapterTitle,
+  chapterId,
   chapterVolumes,
+  outlineContext,
   onClose
 }: AIWritingPanelProps): JSX.Element => {
   // 设定库由工作区共享，@ 设定与引用设定都直接使用实时数据
@@ -507,6 +513,28 @@ export const AIWritingPanel = ({
   const [customCommands, setCustomCommands] = useState<CustomCommand[]>(loadCustomCommands)
   // 生成参数：温度与最大输出
   const [generation, setGeneration] = useState<GenerationSettings>(loadGenerationSettings)
+  // 是否在写作时携带关系图资料：按小说分别记忆，默认关闭
+  const [useRelations, setUseRelations] = useState<boolean>(() => {
+    try {
+      return (
+        localStorage.getItem(`${LocalStorageKeys.AI_WRITING_RELATIONS_ENABLED}:${novelPath}`) ===
+        '1'
+      )
+    } catch {
+      return false
+    }
+  })
+  // 是否在写作时携带故事大纲：按小说记忆，默认开启
+  const [useOutline, setUseOutline] = useState<boolean>(() => {
+    try {
+      const saved = localStorage.getItem(`${LocalStorageKeys.AI_WRITING_OUTLINE_ENABLED}:${novelPath}`)
+      return saved === null ? true : saved === '1'
+    } catch {
+      return true
+    }
+  })
+  // 当前小说/当前卷是否存在可用大纲
+  const hasOutline = Boolean(outlineContext?.trim())
   // 输入框下方的快捷设置：写作模式、提供商与模型
   const [mode, setMode] = useState<AIWritingMode>('free')
   // 最近的提供商/模型选择会持久化，配置失效时自动回退
@@ -623,6 +651,32 @@ export const AIWritingPanel = ({
       localStorage.setItem(LocalStorageKeys.AI_WRITING_GENERATION, JSON.stringify(next))
       return next
     })
+  }
+
+  /** 切换“使用关系图”并按小说记住选择 */
+  const updateUseRelations = (checked: boolean): void => {
+    setUseRelations(checked)
+    try {
+      localStorage.setItem(
+        `${LocalStorageKeys.AI_WRITING_RELATIONS_ENABLED}:${novelPath}`,
+        checked ? '1' : '0'
+      )
+    } catch {
+      // 本地存储不可用时仅影响记忆，不影响本次请求
+    }
+  }
+
+  /** 切换“使用大纲”并按小说记住选择 */
+  const updateUseOutline = (checked: boolean): void => {
+    setUseOutline(checked)
+    try {
+      localStorage.setItem(
+        `${LocalStorageKeys.AI_WRITING_OUTLINE_ENABLED}:${novelPath}`,
+        checked ? '1' : '0'
+      )
+    } catch {
+      // 本地存储不可用时仅影响记忆，不影响本次请求
+    }
   }
 
   /** 保存自定义快捷指令列表 */
@@ -997,7 +1051,12 @@ export const AIWritingPanel = ({
         // 设定库位于工作区根目录，供 Agent 查询设定使用
         workspacePath,
         // 长期写作偏好随每次请求发送
-        memory: memory || undefined
+        memory: memory || undefined,
+        // 故事大纲：开关开启且内容非空时，由主进程加入系统提示
+        outline: useOutline && hasOutline ? outlineContext : undefined,
+        // 关系图开关与当前章节：主进程据此选择版本并生成摘要
+        includeRelations: useRelations,
+        chapterId
       })
       if (!result.success) {
         updateMessages((prev) =>
@@ -1418,13 +1477,14 @@ export const AIWritingPanel = ({
     `后 ${context.afterLength}`,
     historySummary,
     context.includeChapterTitle ? '含标题' : '',
-    context.includeSelection || selectionForced ? '含选区' : ''
+    context.includeSelection || selectionForced ? '含选区' : '',
+    useOutline && hasOutline ? '含大纲' : ''
   ]
     .filter(Boolean)
     .join(' · ')
 
   return (
-    <div className='flex h-full w-[360px] shrink-0 flex-col border-l border-gray-200 bg-white'>
+    <div className='flex h-full w-full min-w-0 flex-col border-l border-gray-200 bg-white'>
       {/* 面板标题栏：新对话、服务设置与关闭 */}
       <div className='flex shrink-0 items-center justify-between border-b border-gray-200 px-3 py-2'>
         <div className='min-w-0'>
@@ -1959,6 +2019,31 @@ export const AIWritingPanel = ({
               size='small'
               checked={generation.agentMode}
               onChange={(checked) => updateGeneration({ agentMode: checked })}
+            />
+          </div>
+          {/* 关系图：把当前章节对应版本的关系资料加入系统提示 */}
+          <div className='flex items-center justify-between text-[11px] text-gray-500'>
+            <Tooltip title='把当前小说的关系图（按当前章节版本）作为写作参考资料，帮助保持人物关系一致'>
+              <span>使用关系图</span>
+            </Tooltip>
+            <Switch size='small' checked={useRelations} onChange={updateUseRelations} />
+          </div>
+          {/* 大纲：把全书总大纲与当前卷大纲加入系统提示 */}
+          <div className='flex items-center justify-between text-[11px] text-gray-500'>
+            <Tooltip
+              title={
+                hasOutline
+                  ? '把全书总大纲与当前卷大纲作为写作背景，帮助保持情节一致'
+                  : '尚未填写总大纲或当前卷大纲'
+              }
+            >
+              <span className={hasOutline ? '' : 'text-gray-300'}>使用大纲</span>
+            </Tooltip>
+            <Switch
+              size='small'
+              checked={hasOutline && useOutline}
+              disabled={!hasOutline}
+              onChange={updateUseOutline}
             />
           </div>
           {/* 长期写作偏好：每次请求自动携带 */}

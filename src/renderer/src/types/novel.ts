@@ -10,6 +10,8 @@ export interface VolumeInfo {
   id: string
   title: string
   chapters: ChapterInfo[]
+  // 本卷独立大纲（可选，旧文件没有该字段）
+  outline?: string
 }
 
 // .chapter 文件格式
@@ -23,6 +25,8 @@ export interface ChapterFile {
   chapters?: ChapterInfo[]
   // 当前打开的章节 ID
   currentChapterId?: string
+  // 全书总大纲（可选，旧文件没有该字段）
+  outline?: string
 }
 
 // 获取所有章节（兼容 volumes 和旧版 chapters）
