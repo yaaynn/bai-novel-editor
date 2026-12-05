@@ -4,12 +4,20 @@ export const LocalStorageKeys = {
   WORKSPACE_PATH: 'WORKSPACE_PATH',
   // 工作区历史（最近打开的工作区列表）
   WORKSPACE_HISTORY: 'WORKSPACE_HISTORY',
+  // 工作区标签会话前缀，实际键为 `前缀:工作区路径`
+  WORKSPACE_TABS: 'WORKSPACE_TABS',
   // 小说编辑器是否开启自动保存
   NOVEL_AUTO_SAVE: 'NOVEL_AUTO_SAVE',
+  // 正文行距（数字，1.4-3.0）
+  NOVEL_LINE_HEIGHT: 'NOVEL_LINE_HEIGHT',
   // 正文设定名称高亮与悬停卡片
   LORE_HINTS_ENABLED: 'LORE_HINTS_ENABLED',
   // 正文设定名称自动完成
   LORE_AUTOCOMPLETE_ENABLED: 'LORE_AUTOCOMPLETE_ENABLED',
+  // 行内 AI 续写建议（停顿后显示灰色建议文本）
+  AI_INLINE_HINT_ENABLED: 'AI_INLINE_HINT_ENABLED',
+  // 行内 AI 续写建议的系统提示词；未设置时使用内置默认
+  AI_INLINE_HINT_SYSTEM_PROMPT: 'AI_INLINE_HINT_SYSTEM_PROMPT',
   // AI 写作面板最近选择的提供商与模型
   AI_WRITING_PROFILE_ID: 'AI_WRITING_PROFILE_ID',
   AI_WRITING_MODEL: 'AI_WRITING_MODEL',
@@ -24,5 +32,23 @@ export const LocalStorageKeys = {
   // AI 写作当前会话前缀，实际键为 `前缀:小说路径`
   AI_WRITING_ACTIVE_SESSION: 'AI_WRITING_ACTIVE_SESSION',
   // AI 写作的长期写作偏好：随每次请求发送
-  AI_WRITING_MEMORY: 'AI_WRITING_MEMORY'
+  AI_WRITING_MEMORY: 'AI_WRITING_MEMORY',
+  // AI 写作是否使用关系图前缀，实际键为 `前缀:小说路径`
+  AI_WRITING_RELATIONS_ENABLED: 'AI_WRITING_RELATIONS_ENABLED',
+  // AI 写作是否携带故事大纲，实际键为 `前缀:小说路径`
+  AI_WRITING_OUTLINE_ENABLED: 'AI_WRITING_OUTLINE_ENABLED',
+  // 关系图自动整理方向：horizontal（左右逐行）/ vertical（上下逐列）
+  RELATIONS_LAYOUT_DIRECTION: 'RELATIONS_LAYOUT_DIRECTION',
+  // 起名工具的最近生成历史
+  CREATE_NAME_HISTORY: 'CREATE_NAME_HISTORY',
+  // 说话工具的草稿（说话人、引号标记、台词）
+  SAY_TOOL_DRAFT: 'SAY_TOOL_DRAFT',
+  // 随机工具设置（数字范围、列表内容、骰子设置）
+  RANDOM_TOOL_STATE: 'RANDOM_TOOL_STATE',
+  // 编辑器底部快捷符号条的符号列表
+  SYMBOL_BAR_ITEMS: 'SYMBOL_BAR_ITEMS',
+  // 章节面板宽度（像素）：拖拽调整后保存
+  NOVEL_SIDEBAR_WIDTH: 'NOVEL_SIDEBAR_WIDTH',
+  // AI 写作面板宽度（像素）：拖拽调整后保存
+  AI_WRITING_PANEL_WIDTH: 'AI_WRITING_PANEL_WIDTH'
 };

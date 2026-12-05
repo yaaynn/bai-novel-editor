@@ -54,9 +54,11 @@ export class EditorBridge {
     this.adapter?.replaceSelection(text)
   }
 
-  /** 在光标处插入文本 */
-  insertText(text: string): void {
-    this.adapter?.insertText(text)
+  /** 在光标处插入文本；编辑器未就绪时返回 false */
+  insertText(text: string): boolean {
+    if (!this.adapter) return false
+    this.adapter.insertText(text)
+    return true
   }
 
   /** 聚焦编辑器 */
