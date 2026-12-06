@@ -62,6 +62,7 @@ import {
   registerPluginScheme
 } from './plugins'
 import { PLUGIN_SCHEME } from '../utils/plugins'
+import { initializeUpdater, isInstallingUpdate } from './updater'
 
 // 插件资源协议必须在 app ready 之前注册
 registerPluginScheme()
@@ -204,8 +205,9 @@ function createWindow(): void {
   })
 
   // 关窗拦截：先通知渲染层检查未保存修改，由渲染层确认后再关闭
+  // 在线更新安装时跳过拦截，避免未保存检查阻止重启安装
   mainWindow.on('close', (event) => {
-    if (allowWindowClose) return
+    if (allowWindowClose || isInstallingUpdate()) return
     event.preventDefault()
     // 带上来源，渲染层据此区分“关闭窗口”和“退出应用”的按钮文案
     mainWindow.webContents.send('app:close-requested', 'window')
@@ -227,7 +229,8 @@ function createWindow(): void {
 // Some APIs can only be used after this event occurs.
 app.whenReady().then(() => {
   // Set app user model id for windows
-  electronApp.setAppUserModelId('com.electron')
+  // 与 electron-builder.yml 的 appId 保持一致，保证任务栏分组与通知身份正确
+  electronApp.setAppUserModelId('com.yaaynn.bai-novel-editor')
 
   // macOS 开发态下 Dock 默认显示 Electron 占位图标，这里显式设置为应用图标
   // app.dock 仅在 macOS 上存在，其他平台为 undefined，使用可选链跳过
@@ -245,6 +248,8 @@ app.whenReady().then(() => {
   // 插件协议与 IPC：必须在 app ready 后注册
   registerPluginProtocol()
   registerPluginIpc()
+  // 在线更新：注册 IPC，打包环境启动后静默检查一次
+  initializeUpdater()
 
   // macOS 使用原生菜单栏，并与界面菜单共用同一份配置
   if (process.platform === 'darwin') {
@@ -271,7 +276,8 @@ app.on('window-all-closed', () => {
 
 // 退出应用前同样先让渲染层处理未保存修改（Cmd+Q / 菜单退出）
 app.on('before-quit', (event) => {
-  if (allowWindowClose) return
+  // 在线更新安装时放行，否则重启安装会被未保存保护拦截
+  if (allowWindowClose || isInstallingUpdate()) return
 
   const windows = BrowserWindow.getAllWindows()
   if (windows.length === 0) return

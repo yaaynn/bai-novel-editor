@@ -31,6 +31,7 @@ import type {
   AIWritingToolConfirmRequest
 } from '../utils/ai-writing'
 import type { PluginListResult } from '../utils/plugins'
+import type { UpdateStatus } from '../utils/updater'
 
 export interface IElectronWindowAPI {
   getDirectoryTree: (directoryPath: string) => Promise<TreeDataNode | undefined>
@@ -105,6 +106,13 @@ export interface IElectronWindowAPI {
   addPluginRoot: () => Promise<PluginListResult | null>
   removePluginRoot: (directory: string) => Promise<PluginListResult>
   openPluginDirectory: (directory?: string) => Promise<void>
+  // 在线更新：检查 / 下载 / 安装 / 打开发布页，以及状态订阅
+  getUpdateStatus: () => Promise<UpdateStatus>
+  checkForUpdates: () => Promise<void>
+  downloadUpdate: () => Promise<void>
+  installUpdate: () => Promise<void>
+  openReleasesPage: () => Promise<void>
+  onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
@@ -333,6 +341,35 @@ const api: IElectronWindowAPI = {
   // 插件：在系统文件管理器中打开目录
   openPluginDirectory: (directory?: string): Promise<void> => {
     return ipcRenderer.invoke(channels.PLUGINS_OPEN_DIRECTORY, directory)
+  },
+  // 在线更新：读取当前状态（页面刷新后恢复提示）
+  getUpdateStatus: (): Promise<UpdateStatus> => {
+    return ipcRenderer.invoke(channels.UPDATE_GET_STATUS)
+  },
+  // 在线更新：手动检查
+  checkForUpdates: (): Promise<void> => {
+    return ipcRenderer.invoke(channels.UPDATE_CHECK)
+  },
+  // 在线更新：下载（macOS 由主进程改为打开发布页）
+  downloadUpdate: (): Promise<void> => {
+    return ipcRenderer.invoke(channels.UPDATE_DOWNLOAD)
+  },
+  // 在线更新：退出并安装
+  installUpdate: (): Promise<void> => {
+    return ipcRenderer.invoke(channels.UPDATE_INSTALL)
+  },
+  // 在线更新：打开发布页手动下载
+  openReleasesPage: (): Promise<void> => {
+    return ipcRenderer.invoke(channels.UPDATE_OPEN_RELEASES)
+  },
+  // 在线更新：订阅主进程推送的状态，返回取消订阅函数
+  onUpdateStatus: (callback: (status: UpdateStatus) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, status: UpdateStatus): void =>
+      callback(status)
+    ipcRenderer.on(channels.UPDATE_STATUS, listener)
+    return (): void => {
+      ipcRenderer.removeListener(channels.UPDATE_STATUS, listener)
+    }
   }
 }
 

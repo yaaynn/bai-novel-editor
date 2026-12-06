@@ -1,0 +1,167 @@
+name: Release
+
+# 发布门禁：
+# - 推送到 master 时读取仓库根目录的 version 文件
+# - 若远端已存在同名 v<version> Tag，说明该版本已发布，直接跳过全部构建
+# - 升级版本时只需修改 version 文件并推送，即可自动构建三平台产物并发布
+on:
+  push:
+    branches:
+      - master
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 即使 v<version> Tag 已存在也重新构建并覆盖发布
+        type: boolean
+        default: false
+
+# 发布 Release 需要写权限；concurrency 避免多次推送并发发布
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check-version:
+    name: 校验 version 与发布状态
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      should_release: ${{ steps.version.outputs.should_release }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 读取 version 并判断是否需要发布
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # version 文件是唯一的发布开关，去掉空白后必须是合法 semver
+          VERSION="$(tr -d '[:space:]' < version)"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::version 文件内容不是合法 semver：$VERSION"
+            exit 1
+          fi
+
+          # 手动触发且勾选 force 时允许覆盖已发布的版本
+          if [[ "${{ github.event_name }}" == "workflow_dispatch" && "${{ inputs.force }}" == "true" ]]; then
+            echo "::notice::已勾选强制发布，跳过 Tag 检查"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 远端已存在 v<version> Tag 时视为该版本已发布，跳过构建
+          if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" > /dev/null 2>&1; then
+            echo "::notice::v$VERSION 已存在，本次不发布"
+            echo "should_release=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::准备发布 v$VERSION"
+            echo "should_release=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: 构建 ${{ matrix.name }}
+    needs: check-version
+    if: needs.check-version.outputs.should_release == 'true'
+    strategy:
+      # 单个平台失败时保留其他平台产物，便于排查
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS（Universal）
+            os: macos-latest
+            args: --mac --universal
+            artifact: macos
+          - name: Windows（x64）
+            os: windows-latest
+            args: --win --x64
+            artifact: windows
+          - name: Linux（x64）
+            os: ubuntu-latest
+            args: --linux --x64
+            artifact: linux
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 同步 package.json 版本号
+        run: npm pkg set version=${{ needs.check-version.outputs.version }}
+
+      - name: 单元测试
+        run: npm run test:unit
+
+      - name: 编译应用
+        run: npm run build
+
+      - name: 打包安装程序
+        env:
+          # CI 没有签名证书，关闭自动查找签名身份，避免 macOS 打包失败
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder ${{ matrix.args }} --publish never
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          if-no-files-found: error
+          path: |
+            dist/*.dmg
+            dist/*.zip
+            dist/*.exe
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.blockmap
+            dist/latest*.yml
+
+  release:
+    name: 发布 GitHub Release
+    needs:
+      - check-version
+      - build
+    if: needs.check-version.outputs.should_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: 汇总三平台产物
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: 创建或更新 Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.check-version.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v$VERSION"
+          shopt -s nullglob
+          FILES=(artifacts/*)
+          if [[ ${#FILES[@]} -eq 0 ]]; then
+            echo "::error::没有找到可发布的构建产物"
+            exit 1
+          fi
+
+          # 强制发布时 Release 可能已存在，此时只覆盖上传资产
+          if gh release view "$TAG" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --clobber --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" "${FILES[@]}" --title "$TAG" --generate-notes \
+              --repo "${{ github.repository }}"
+          fi

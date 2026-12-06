@@ -1,4 +1,4 @@
-appId: com.electron.app
+appId: com.yaaynn.bai-novel-editor
 productName: novel-editor
 directories:
   buildResources: build
@@ -9,37 +9,53 @@ files:
   - '!{.eslintignore,.eslintrc.cjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}'
   - '!{.env,.env.*,.npmrc,pnpm-lock.yaml}'
   - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}'
+  # 发布脚本、本地签名材料与版本门禁文件不打进应用包
+  - '!.github/**'
+  - '!.signing/**'
+  - '!version'
 asarUnpack:
   - resources/**
 win:
   executableName: novel-editor
+  # 三平台统一使用 resources 下的新图标，避免继续使用 build 目录里的旧模板图标
+  icon: resources/icon.png
 nsis:
   artifactName: ${name}-${version}-setup.${ext}
   shortcutName: ${productName}
   uninstallDisplayName: ${productName}
   createDesktopShortcut: always
 mac:
-  entitlementsInherit: build/entitlements.mac.plist
+  icon: resources/icon.png
+  # build 目录已被 gitignore，CI 中不存在，因此签名权限文件放在随仓库提交的 resources 下
+  entitlements: resources/entitlements.mac.plist
+  entitlementsInherit: resources/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
     - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
+  # zip 是 macOS 更新元数据（latest-mac.yml）依赖的产物，必须与 dmg 一起构建
+  target:
+    - dmg
+    - zip
 dmg:
   artifactName: ${name}-${version}.${ext}
 linux:
+  icon: resources/icon.png
   target:
     - AppImage
-    - snap
     - deb
-  maintainer: electronjs.org
+  # deb 包要求 maintainer 带邮箱，这里显式提供，避免 CI 构建失败
+  maintainer: yaaynn <yaaynn@users.noreply.github.com>
   category: Utility
 appImage:
   artifactName: ${name}-${version}.${ext}
 npmRebuild: false
+# 在线更新源：GitHub Release；electron-builder 会据此生成 app-update.yml 与 latest*.yml
 publish:
-  provider: generic
-  url: https://example.com/auto-updates
+  provider: github
+  owner: yaaynn
+  repo: bai-novel-editor
 electronDownload:
   mirror: https://npmmirror.com/mirrors/electron/

@@ -10,4 +10,6 @@ build
 .screenshots
 test-results
 playwright-report
+# 本地自签名证书与口令，仅用于本地打包，绝不提交
+.signing
  

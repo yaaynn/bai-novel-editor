@@ -242,6 +242,10 @@ function App(): JSX.Element {
           )
         })
         break
+      case 'help:check-update':
+        // 结果提示与下载进度由 UpdateNotifier 统一根据主进程状态展示
+        await window.api.checkForUpdates()
+        break
       case 'help:about': {
         const version = await window.api.appCommand('version')
         const versions = window.electron?.process?.versions

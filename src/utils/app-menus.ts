@@ -60,6 +60,7 @@ export const AppMenuKeys = {
   loreSkill: 'lore:skill',
   loreFaction: 'lore:faction',
   shortcuts: 'help:shortcuts',
+  checkUpdate: 'help:check-update',
   about: 'help:about'
 } as const
 
@@ -171,6 +172,8 @@ export const appMenus: AppMenuGroup[] = [
     label: '帮助',
     children: [
       { key: AppMenuKeys.shortcuts, label: '快捷键说明' },
+      { key: 'help:divider-1', type: 'separator' },
+      { key: AppMenuKeys.checkUpdate, label: '检查更新…' },
       { key: AppMenuKeys.about, label: '关于' }
     ]
   }

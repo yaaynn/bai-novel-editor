@@ -42,5 +42,12 @@ export const channels = {
   PLUGINS_SET_ENABLED: 'plugins-set-enabled',
   PLUGINS_ADD_ROOT: 'plugins-add-root',
   PLUGINS_REMOVE_ROOT: 'plugins-remove-root',
-  PLUGINS_OPEN_DIRECTORY: 'plugins-open-directory'
+  PLUGINS_OPEN_DIRECTORY: 'plugins-open-directory',
+  // 在线更新：检查 / 下载 / 安装 / 打开发布页与状态推送
+  UPDATE_GET_STATUS: 'update-get-status',
+  UPDATE_CHECK: 'update-check',
+  UPDATE_DOWNLOAD: 'update-download',
+  UPDATE_INSTALL: 'update-install',
+  UPDATE_OPEN_RELEASES: 'update-open-releases',
+  UPDATE_STATUS: 'update-status'
 }
