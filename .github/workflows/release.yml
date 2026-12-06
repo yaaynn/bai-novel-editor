@@ -98,7 +98,9 @@ jobs:
           cache: npm
 
       - name: 安装依赖
-        run: npm ci
+        # @react-buddy/palette-antd 仅用于 IDE 调色板，其 peer 依赖 icons 5.x 与项目 antd 6 的 icons 6.x 冲突；
+        # CI 的 npm 10 会严格校验 peer 依赖，按 npm 建议用 legacy 模式按锁文件安装
+        run: npm ci --legacy-peer-deps
 
       - name: 同步 package.json 版本号
         run: npm pkg set version=${{ needs.check-version.outputs.version }}
