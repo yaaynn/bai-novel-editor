@@ -44,6 +44,7 @@ import { useLore } from '../providers/LoreProvider'
 import { AIWritingComposer } from './AIWritingComposer'
 import { AIWritingToolStep, type AIWritingToolStepData } from './AIWritingToolStep'
 import { LoreAISettingsPanel } from './LoreAISettingsPanel'
+import { LoreAIProfilesModal } from './LoreAIProfilesModal'
 
 interface AIWritingPanelProps {
   /** 编辑器桥接：负责读取选区与写回结果 */
@@ -488,6 +489,8 @@ export const AIWritingPanel = ({
   const [settings, setSettings] = useState<LoreAISettings | null>(null)
   // 服务配置默认折叠，只展示当前配置摘要
   const [settingsExpanded, setSettingsExpanded] = useState(false)
+  // 直接打开 AI 配置弹窗的入口：在写作面板内就地管理供应商、密钥与模型
+  const [profilesOpen, setProfilesOpen] = useState(false)
 
   // 首次挂载时加载会话；面板随章节挂载，但会话按小说持久化
   const initialSessionRef = useRef<ReturnType<typeof loadSessionData> | null>(null)
@@ -1611,6 +1614,16 @@ export const AIWritingPanel = ({
         <LoreAISettingsPanel task='writing' onSettingsChange={setSettings} />
       </div>
 
+      {/* 配置弹窗：从写作面板直接打开，保存后同步最新设置 */}
+      {profilesOpen && settings && (
+        <LoreAIProfilesModal
+          open
+          settings={settings}
+          onClose={() => setProfilesOpen(false)}
+          onChanged={setSettings}
+        />
+      )}
+
       {/* 消息列表 */}
       <div
         ref={scrollRef}
@@ -1976,6 +1989,7 @@ export const AIWritingPanel = ({
 
           {/* 第一行：模式与提供商 */}
           <div className='flex items-center gap-1.5'>
+            <span className='shrink-0 text-[11px] text-gray-400'>模式</span>
             <Select
               size='small'
               className='w-[84px] shrink-0'
@@ -1986,11 +2000,12 @@ export const AIWritingPanel = ({
                 label: AI_WRITING_MODE_LABELS[item]
               }))}
             />
+            <span className='shrink-0 text-[11px] text-gray-400'>服务</span>
             <Select
               size='small'
               className='min-w-0 flex-1'
               value={activeProfile?.id}
-              placeholder='选择提供商'
+              placeholder='选择 AI 供应商'
               disabled={!settings || settings.profiles.length === 0}
               onChange={handleProfileSelect}
               options={(settings?.profiles ?? []).map((profile) => ({
@@ -1999,17 +2014,36 @@ export const AIWritingPanel = ({
               }))}
             />
           </div>
-          {/* 第二行：模型 */}
-          <Select
-            size='small'
-            className='w-full'
-            value={activeModel || undefined}
-            placeholder='选择模型'
-            showSearch
-            disabled={!activeProfile}
-            onChange={handleModelSelect}
-            options={modelOptions.map((model) => ({ value: model, label: model }))}
-          />
+          {/* 第二行：模型与配置入口 */}
+          <div className='flex items-center gap-1.5'>
+            <span className='shrink-0 text-[11px] text-gray-400'>模型</span>
+            <Select
+              size='small'
+              className='min-w-0 flex-1'
+              value={activeModel || undefined}
+              placeholder='选择模型'
+              showSearch
+              disabled={!activeProfile}
+              onChange={handleModelSelect}
+              options={modelOptions.map((model) => ({ value: model, label: model }))}
+            />
+            <Tooltip title='管理 AI 服务、密钥与模型'>
+              <Button
+                size='small'
+                type='text'
+                className='shrink-0 px-1'
+                icon={<SettingOutlined />}
+                disabled={!settings}
+                onClick={() => setProfilesOpen(true)}
+              />
+            </Tooltip>
+          </div>
+          {/* 尚未配置服务时给出明确入口，避免找不到设置位置 */}
+          {settings && settings.profiles.length === 0 && (
+            <div className='text-[11px] text-amber-500'>
+              还没有 AI 服务，点击右侧设置按钮添加供应商与模型
+            </div>
+          )}
           {/* Agent 模式：允许读取章节/设定，并在确认后写入正文 */}
           <div className='flex items-center justify-between text-[11px] text-gray-500'>
             <Tooltip title='允许 AI 读取章节、搜索前文与设定库；写入正文前会先请求确认'>

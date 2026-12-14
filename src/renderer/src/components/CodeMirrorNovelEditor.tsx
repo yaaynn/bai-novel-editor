@@ -68,6 +68,10 @@ interface CodeMirrorNovelEditorProps {
   aiHintEnabled?: boolean
   /** 自定义行内续写系统提示词；空字符串使用内置默认 */
   aiHintSystemPrompt?: string
+  /** 行内提示独立使用的 AI 服务配置 id；空字符串表示跟随 AI 写作面板 */
+  aiHintProfileId?: string
+  /** 行内提示独立使用的模型；空字符串表示使用所选服务的默认模型 */
+  aiHintModel?: string
   /** 正文行距：来自用户设置，通过 CSS 变量实时生效 */
   lineHeight?: number
   /** 打开设定详情：悬停卡片里的“查看详情”按钮触发 */
@@ -249,6 +253,11 @@ export const CodeMirrorNovelEditor = forwardRef<
   // 自定义提示词同样放入 ref，修改后下一次请求立即生效
   const aiHintPromptRef = useRef(props.aiHintSystemPrompt ?? '')
   aiHintPromptRef.current = props.aiHintSystemPrompt ?? ''
+  // 行内提示独立的服务与模型配置：放入 ref，切换后无需重建编辑器
+  const aiHintProfileIdRef = useRef(props.aiHintProfileId ?? '')
+  aiHintProfileIdRef.current = props.aiHintProfileId ?? ''
+  const aiHintModelRef = useRef(props.aiHintModel ?? '')
+  aiHintModelRef.current = props.aiHintModel ?? ''
   // 忙碌状态回调放入 ref，避免父组件重渲染时重建扩展
   const aiHintBusyRef = useRef(props.onAIHintBusyChange)
   aiHintBusyRef.current = props.onAIHintBusyChange
@@ -295,6 +304,10 @@ export const CodeMirrorNovelEditor = forwardRef<
           ? createAIInlineHintExtension({
             isEnabled: () => aiHintEnabledRef.current,
             getSystemPrompt: () => aiHintPromptRef.current,
+            getProfileSelection: () => ({
+              profileId: aiHintProfileIdRef.current,
+              model: aiHintModelRef.current
+            }),
             onBusyChange: (busy) => aiHintBusyRef.current?.(busy)
           })
           : []
@@ -383,6 +396,10 @@ export const CodeMirrorNovelEditor = forwardRef<
           ? createAIInlineHintExtension({
             isEnabled: () => aiHintEnabledRef.current,
             getSystemPrompt: () => aiHintPromptRef.current,
+            getProfileSelection: () => ({
+              profileId: aiHintProfileIdRef.current,
+              model: aiHintModelRef.current
+            }),
             onBusyChange: (busy) => aiHintBusyRef.current?.(busy)
           })
           : []

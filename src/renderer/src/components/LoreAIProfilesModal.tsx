@@ -1,5 +1,5 @@
 import { useState, type JSX } from 'react'
-import { Button, Checkbox, Empty, Flex, Input, Modal, Popconfirm, Select, Tag, message } from 'antd'
+import { AutoComplete, Button, Checkbox, Empty, Flex, Input, Modal, Popconfirm, Select, Tag, message } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import {
   LORE_AI_TASK_LABELS,
@@ -140,6 +140,10 @@ export const LoreAIProfilesModal = ({
         message.warning('服务没有返回可用模型')
         return
       }
+      // 扫描成功后自动补全默认模型：避免用户扫描完仍要手动输入
+      setDraft((prev) =>
+        prev && !prev.model.trim() ? { ...prev, model: models[0] } : prev
+      )
       message.success(`扫描到 ${models.length} 个模型`)
     } finally {
       setScanning(false)
@@ -351,11 +355,18 @@ export const LoreAIProfilesModal = ({
                   setDraft((prev) => (prev ? { ...prev, baseUrl: event.target.value } : prev))
                 }
               />
-              <Input
+              <AutoComplete
+                className='w-full'
                 placeholder='模型，例如 deepseek-chat / qwen2.5:7b'
                 value={draft.model}
-                onChange={(event) =>
-                  setDraft((prev) => (prev ? { ...prev, model: event.target.value } : prev))
+                onChange={(value: string) =>
+                  setDraft((prev) => (prev ? { ...prev, model: value } : prev))
+                }
+                options={scannedModels.map((model) => ({ value: model, label: model }))}
+                filterOption={(inputValue, option) =>
+                  String(option?.value ?? '')
+                    .toLowerCase()
+                    .includes(inputValue.toLowerCase())
                 }
               />
             </div>
@@ -401,13 +412,13 @@ export const LoreAIProfilesModal = ({
               </Checkbox>
             )}
 
-            {/* 模型扫描：勾选后可在写作面板的模型下拉中切换 */}
+            {/* 模型扫描：可直接设为默认模型，勾选后可在写作面板的模型下拉中切换 */}
             <div className='space-y-2 rounded-md border border-ai-border bg-ai-surface p-2'>
               <div className='flex items-center justify-between gap-2'>
                 <div className='min-w-0'>
                   <div className='text-xs font-medium text-ai-text-strong'>可用模型</div>
                   <div className='text-xs text-ai-muted'>
-                    勾选后可在写作面板中切换，当前模型始终可用
+                    扫描后可直接设为默认模型，勾选表示可在写作面板中切换
                   </div>
                 </div>
                 <Button
@@ -469,12 +480,31 @@ export const LoreAIProfilesModal = ({
                             : prev
                         )
                       }
-                      options={scannedOptions.map((model) => ({
-                        value: model,
-                        label:
-                          model === draft.model.trim() ? `${model}（当前模型）` : model
-                      }))}
-                    />
+                    >
+                      {scannedOptions.map((model) => {
+                        // 当前模型由上方模型输入框决定，这里只负责额外启用
+                        const isCurrent = model === draft.model.trim()
+                        return (
+                          <div key={model} className='flex items-center justify-between gap-2'>
+                            <Checkbox value={model}>
+                              {model}
+                              {isCurrent ? '（当前模型）' : ''}
+                            </Checkbox>
+                            <Button
+                              size='small'
+                              type='link'
+                              className='shrink-0 px-1'
+                              disabled={isCurrent}
+                              onClick={() =>
+                                setDraft((prev) => (prev ? { ...prev, model } : prev))
+                              }
+                            >
+                              设为默认
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    </Checkbox.Group>
                   </div>
                 </>
               )}

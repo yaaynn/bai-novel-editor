@@ -130,13 +130,23 @@ function pickHint(raw: string): string | null {
 async function requestContinuation(
   before: string,
   systemPrompt: string,
-  onRequestId: (requestId: string) => void
+  onRequestId: (requestId: string) => void,
+  selection: { profileId?: string; model?: string } = {}
 ): Promise<string | null> {
   const requestId = `hint_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`
   onRequestId(requestId)
 
-  const profileId = localStorage.getItem(LocalStorageKeys.AI_WRITING_PROFILE_ID) || undefined
-  const model = localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL) || undefined
+  // 独立配置优先；未配置服务时沿用 AI 写作面板的选择
+  const configuredProfileId = selection.profileId?.trim()
+  const configuredModel = selection.model?.trim()
+  const profileId =
+    configuredProfileId || localStorage.getItem(LocalStorageKeys.AI_WRITING_PROFILE_ID) || undefined
+  // 指定了服务但没指定模型时使用该服务的默认模型，避免串用其他服务的模型名
+  const model = configuredProfileId
+    ? configuredModel || undefined
+    : configuredModel ||
+      localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL) ||
+      undefined
 
   return new Promise<string | null>((resolve) => {
     let settled = false
@@ -203,6 +213,8 @@ export function createAIInlineHintExtension(options: {
   isEnabled: () => boolean
   /** 读取当前自定义系统提示词；返回空字符串时使用内置默认 */
   getSystemPrompt?: () => string
+  /** 读取行内提示独立的服务与模型选择；未设置时回退到 AI 写作面板 */
+  getProfileSelection?: () => { profileId?: string; model?: string }
   /** 生成状态变化：用于在外层状态栏显示转圈图标 */
   onBusyChange?: (busy: boolean) => void
 }): Extension {
@@ -296,7 +308,8 @@ export function createAIInlineHintExtension(options: {
           resolveSystemPrompt(options.getSystemPrompt?.()),
           (requestId) => {
             this.activeRequestId = requestId
-          }
+          },
+          options.getProfileSelection?.() ?? {}
         )
         this.activeRequestId = null
         this.setBusy(false)

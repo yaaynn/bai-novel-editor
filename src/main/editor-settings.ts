@@ -6,6 +6,7 @@ import { app } from 'electron'
 import { promises as fs } from 'node:fs'
 import path from 'node:path'
 import {
+  EDITOR_SETTINGS_MAX_MODEL_FIELD_LENGTH,
   EDITOR_SETTINGS_MAX_PROMPT_LENGTH,
   type EditorSettings
 } from '../utils/editor-settings'
@@ -29,6 +30,17 @@ function normalizeSettings(raw: unknown): EditorSettings {
       0,
       EDITOR_SETTINGS_MAX_PROMPT_LENGTH
     )
+  }
+  // 行内提示可独立选择服务与模型；空字符串表示回退到跟随写作面板
+  if (typeof value.aiInlineHintProfileId === 'string') {
+    result.aiInlineHintProfileId = value.aiInlineHintProfileId
+      .trim()
+      .slice(0, EDITOR_SETTINGS_MAX_MODEL_FIELD_LENGTH)
+  }
+  if (typeof value.aiInlineHintModel === 'string') {
+    result.aiInlineHintModel = value.aiInlineHintModel
+      .trim()
+      .slice(0, EDITOR_SETTINGS_MAX_MODEL_FIELD_LENGTH)
   }
 
   return result

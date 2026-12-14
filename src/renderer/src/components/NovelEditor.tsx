@@ -42,6 +42,7 @@ import {
   EDITOR_SETTINGS_MAX_PROMPT_LENGTH,
   type EditorSettings
 } from '../../../utils/editor-settings'
+import type { LoreAIProfile } from '../../../utils/lore-ai'
 import { useLore } from '../providers/LoreProvider'
 import { loadLegacyRoleEntities } from '../utils/legacyRoleLore'
 import type { LoreEntity } from '../../../utils/lore'
@@ -129,6 +130,11 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
   const [aiHintEnabled, setAiHintEnabled] = useState(false)
   // 自定义行内续写提示词：空字符串表示使用内置默认
   const [aiHintPrompt, setAiHintPrompt] = useState('')
+  // 行内提示独立使用的 AI 服务与模型；空值表示跟随 AI 写作面板
+  const [aiHintProfileId, setAiHintProfileId] = useState('')
+  const [aiHintModel, setAiHintModel] = useState('')
+  // 写作辅助弹窗可选的 AI 服务配置
+  const [aiProfiles, setAiProfiles] = useState<LoreAIProfile[]>([])
   // AI 行内提示是否正在请求模型：状态栏图标据此转圈
   const [aiHintBusy, setAiHintBusy] = useState(false)
   // 正文行距：默认 2.1，用户选择会持久化到 localStorage
@@ -190,6 +196,13 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
 
         if (typeof enabled === 'boolean') setAiHintEnabled(enabled)
         if (typeof prompt === 'string') setAiHintPrompt(prompt)
+        // 读取行内提示独立配置；旧版本没有这两个字段时保持空值跟随写作面板
+        if (typeof settings.aiInlineHintProfileId === 'string') {
+          setAiHintProfileId(settings.aiInlineHintProfileId)
+        }
+        if (typeof settings.aiInlineHintModel === 'string') {
+          setAiHintModel(settings.aiInlineHintModel)
+        }
 
         if (Object.keys(patch).length > 0) {
           void window.api.saveEditorSettings(patch)
@@ -204,6 +217,25 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
     }
   }, [])
 
+  // 打开写作辅助弹窗时刷新 AI 服务列表，保证新添加的配置能立即出现
+  useEffect(() => {
+    if (!loreMenuOpen) return
+    let cancelled = false
+
+    void window.api
+      .getLoreAISettings()
+      .then((settings) => {
+        if (!cancelled) setAiProfiles(settings.profiles)
+      })
+      .catch((error) => {
+        console.error('读取 AI 服务配置失败', error)
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [loreMenuOpen])
+
   // 设定库条目 + 旧版角色条目：按名称去重，设定库优先
   const assistEntities = useMemo(() => {
     const seen = new Set<string>()
@@ -216,6 +248,17 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
     }
     return merged
   }, [lore.entities, legacyRoleEntities])
+
+  // 行内提示当前选择的服务配置；空 id 表示跟随 AI 写作面板
+  const aiHintProfile = useMemo(
+    () => aiProfiles.find((profile) => profile.id === aiHintProfileId),
+    [aiProfiles, aiHintProfileId]
+  )
+  // 行内提示可切换的模型：当前服务的默认模型由空值占位，其余来自已启用模型
+  const aiHintModelOptions = useMemo(
+    () => (aiHintProfile ? Array.from(new Set(aiHintProfile.enabledModels)) : []),
+    [aiHintProfile]
+  )
 
   // 关闭 AI 提示时立即结束状态栏的忙碌图标
   useEffect(() => {
@@ -403,6 +446,25 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
     })
   }
 
+  /** 切换行内提示服务：清空模型，改用该服务的默认模型 */
+  const handleAiHintProfileChange = useCallback((profileId: string): void => {
+    setAiHintProfileId(profileId)
+    setAiHintModel('')
+    void window.api
+      .saveEditorSettings({ aiInlineHintProfileId: profileId, aiInlineHintModel: '' })
+      .catch((error) => {
+        console.error('保存行内提示服务失败', error)
+      })
+  }, [])
+
+  /** 切换行内提示模型；空字符串表示使用所选服务的默认模型 */
+  const handleAiHintModelChange = useCallback((model: string): void => {
+    setAiHintModel(model)
+    void window.api.saveEditorSettings({ aiInlineHintModel: model }).catch((error) => {
+      console.error('保存行内提示模型失败', error)
+    })
+  }, [])
+
   // 点击状态栏图标：立即重试一次 AI 行内建议
   const handleRequestAIHint = (): void => {
     if (!aiHintEnabled || aiHintBusy) return
@@ -522,6 +584,54 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                     onChange={handleToggleAiHint}
                   />
                 </div>
+                {/* 行内提示独立服务：不选则跟随 AI 写作面板的当前选择 */}
+                {aiHintEnabled && (
+                  <>
+                    <div className='flex items-center justify-between gap-3 py-1'>
+                      <span className='text-xs text-gray-600'>提示服务</span>
+                      <Select
+                        size='small'
+                        className='w-36'
+                        allowClear
+                        value={aiHintProfileId || undefined}
+                        placeholder='跟随写作配置'
+                        onChange={(value: string | undefined) =>
+                          handleAiHintProfileChange(value ?? '')
+                        }
+                        options={aiProfiles.map((profile) => ({
+                          value: profile.id,
+                          label: profile.name
+                        }))}
+                        notFoundContent='请先在 AI 写作面板添加服务'
+                      />
+                    </div>
+                    <div className='flex items-center justify-between gap-3 py-1'>
+                      <span className='text-xs text-gray-600'>提示模型</span>
+                      <Select
+                        size='small'
+                        className='w-36'
+                        allowClear
+                        value={aiHintModel || undefined}
+                        placeholder={
+                          aiHintProfile ? `默认（${aiHintProfile.model}）` : '跟随写作配置'
+                        }
+                        disabled={!aiHintProfile}
+                        onChange={(value: string | undefined) =>
+                          handleAiHintModelChange(value ?? '')
+                        }
+                        options={aiHintModelOptions.map((model) => ({
+                          value: model,
+                          label: model
+                        }))}
+                      />
+                    </div>
+                    {aiProfiles.length === 0 && (
+                      <div className='text-[11px] text-gray-400'>
+                        还没有 AI 服务，请先在 AI 写作面板的配置中添加。
+                      </div>
+                    )}
+                  </>
+                )}
                 <div className='flex justify-end'>
                   <Button
                     type='link'
@@ -717,6 +827,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                 loreAutocompleteEnabled={loreAutocompleteEnabled}
                 aiHintEnabled={aiHintEnabled}
                 aiHintSystemPrompt={aiHintPrompt}
+                aiHintProfileId={aiHintProfileId}
+                aiHintModel={aiHintModel}
                 lineHeight={lineHeight}
                 onOpenLoreDetail={setLoreDetailEntity}
                 onAIHintBusyChange={setAiHintBusy}
