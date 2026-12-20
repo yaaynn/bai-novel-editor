@@ -31,6 +31,7 @@ import {
   removeWorkspace
 } from './workspace-store'
 import { getEditorSettings, saveEditorSettings } from './editor-settings'
+import { registerEditorContextMenuIpc } from './editor-context-menu'
 import type { EditorSettings } from '../utils/editor-settings'
 import {
   readRelationsFile,
@@ -245,6 +246,8 @@ app.whenReady().then(() => {
 
   // IPC test
   initialIpcMain()
+  // 编辑器右键菜单：原生菜单 + 选中文本创建设定
+  registerEditorContextMenuIpc()
   // 插件协议与 IPC：必须在 app ready 后注册
   registerPluginProtocol()
   registerPluginIpc()

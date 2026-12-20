@@ -5,6 +5,7 @@ import { channels } from '../utils/channels'
 import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
 import type { WorkspaceState } from '../utils/workspace'
 import type { EditorSettings } from '../utils/editor-settings'
+import type { EditorContextMenuPayload } from '../utils/editor-context-menu'
 import type { LoreFile } from '../utils/lore'
 import type {
   LoreAICompleteRequest,
@@ -92,6 +93,9 @@ export interface IElectronWindowAPI {
   windowCommand: (command: 'reload' | 'toggle-fullscreen' | 'toggle-devtools') => Promise<void>
   // 应用命令：退出 / 获取版本号
   appCommand: (command: 'quit' | 'version') => Promise<string | undefined>
+  // 编辑器右键菜单：由主进程弹出原生菜单，创建资料的结果通过事件回传
+  showEditorContextMenu: (payload: EditorContextMenuPayload) => void
+  onCreateLoreFromSelection: (callback: (text: string) => void) => () => void
   // 关窗保护：监听主进程的关闭请求（含来源），返回取消监听函数
   onCloseRequested: (callback: (reason: 'window' | 'quit') => void) => () => void
   // macOS 原生菜单命令：主进程把菜单 key 转发给渲染层处理
@@ -296,6 +300,18 @@ const api: IElectronWindowAPI = {
   // 应用命令
   appCommand: (command: 'quit' | 'version'): Promise<string | undefined> => {
     return ipcRenderer.invoke('app-command', command)
+  },
+  // 编辑器右键菜单：只发送请求，菜单项点击结果由主进程事件回传
+  showEditorContextMenu: (payload: EditorContextMenuPayload): void => {
+    ipcRenderer.send(channels.EDITOR_CONTEXT_MENU, payload)
+  },
+  // 监听“从选中文本创建资料”的菜单点击
+  onCreateLoreFromSelection: (callback: (text: string) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, text: string): void => callback(text)
+    ipcRenderer.on(channels.EDITOR_CREATE_LORE, listener)
+    return (): void => {
+      ipcRenderer.removeListener(channels.EDITOR_CREATE_LORE, listener)
+    }
   },
   // 监听主进程的关窗请求（区分关闭窗口 / 退出应用）
   onCloseRequested: (callback: (reason: 'window' | 'quit') => void): (() => void) => {

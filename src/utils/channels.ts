@@ -10,6 +10,9 @@ export const channels = {
   // 编辑器偏好：AI 行内提示开关与自定义提示词
   EDITOR_SETTINGS_GET: 'editor-settings-get',
   EDITOR_SETTINGS_SAVE: 'editor-settings-save',
+  // 编辑器右键菜单：选中文本后可直接创建资料
+  EDITOR_CONTEXT_MENU: 'editor-context-menu',
+  EDITOR_CREATE_LORE: 'editor-create-lore',
   SAVE_FILE: 'save-file',
   READ_FILE: 'read-file',
   OPEN_DIRECTORY_DIALOG: 'open-directory-dialog',
