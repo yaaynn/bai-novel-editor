@@ -32,6 +32,7 @@ import { loadPanelWidth, savePanelWidth } from '../utils/panel-width'
 import { notifyActiveEditorChanged } from '../editor/active-editor'
 import { useContainerWidth } from '../hooks/use-container-width'
 import { LoreExtractModal } from './LoreExtractModal'
+import { LoreQuickCreateModal } from './LoreQuickCreateModal'
 import { LoreDetailModal } from './LoreDetailModal'
 import { AIWritingPanel } from './AIWritingPanel'
 import { createEditorBridge } from '../editor/editor-bridge'
@@ -108,6 +109,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
   const [extractModalOpen, setExtractModalOpen] = useState(false)
   // 悬停卡“查看详情”打开的设定条目
   const [loreDetailEntity, setLoreDetailEntity] = useState<LoreEntity | null>(null)
+  // 从编辑器右键菜单创建资料：保存弹窗状态与选中文本
+  const [loreCreateOpen, setLoreCreateOpen] = useState(false)
+  const [loreCreateText, setLoreCreateText] = useState('')
   const [aiWritingOpen, setAiWritingOpen] = useState(false)
   // 分栏容器宽度：用于窗口变窄时限制 AI 面板的最大宽度
   const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
@@ -235,6 +239,14 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
       cancelled = true
     }
   }, [loreMenuOpen])
+
+  // 主进程右键菜单点击“创建资料”后回传选中文本，打开快捷创建弹窗
+  useEffect(() => {
+    return window.api.onCreateLoreFromSelection((text) => {
+      setLoreCreateText(text)
+      setLoreCreateOpen(true)
+    })
+  }, [])
 
   // 设定库条目 + 旧版角色条目：按名称去重，设定库优先
   const assistEntities = useMemo(() => {
@@ -832,6 +844,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                 lineHeight={lineHeight}
                 onOpenLoreDetail={setLoreDetailEntity}
                 onAIHintBusyChange={setAiHintBusy}
+                // 右键菜单交给主进程弹出原生菜单，选中文本可创建资料
+                onContextMenu={(payload) => window.api.showEditorContextMenu(payload)}
               />
             </div>
           </Splitter.Panel>
@@ -938,6 +952,13 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
         entities={assistEntities}
         workspacePath={workspacePath}
         onClose={() => setLoreDetailEntity(null)}
+      />
+
+      {/* 从编辑器选中文本创建资料 */}
+      <LoreQuickCreateModal
+        open={loreCreateOpen}
+        initialText={loreCreateText}
+        onClose={() => setLoreCreateOpen(false)}
       />
 
       {/* 行内提示词编辑：自定义系统提示词，留空保存会回退默认 */}

@@ -46,6 +46,7 @@ import {
   type LoreAssistData
 } from '../editor/lore-assist'
 import { createAIInlineHintExtension, retryAIHint } from '../editor/ai-inline-hint'
+import type { EditorContextMenuPayload } from '../../../utils/editor-context-menu'
 
 interface CodeMirrorNovelEditorProps {
   /** 章节正文（Markdown） */
@@ -72,6 +73,8 @@ interface CodeMirrorNovelEditorProps {
   aiHintProfileId?: string
   /** 行内提示独立使用的模型；空字符串表示使用所选服务的默认模型 */
   aiHintModel?: string
+  /** 编辑器右键菜单：把当前选区交给外层决定菜单行为 */
+  onContextMenu?: (payload: EditorContextMenuPayload) => void
   /** 正文行距：来自用户设置，通过 CSS 变量实时生效 */
   lineHeight?: number
   /** 打开设定详情：悬停卡片里的“查看详情”按钮触发 */
@@ -258,6 +261,9 @@ export const CodeMirrorNovelEditor = forwardRef<
   aiHintProfileIdRef.current = props.aiHintProfileId ?? ''
   const aiHintModelRef = useRef(props.aiHintModel ?? '')
   aiHintModelRef.current = props.aiHintModel ?? ''
+  // 右键菜单回调放入 ref，避免回调变化导致编辑器重建
+  const onContextMenuRef = useRef(props.onContextMenu)
+  onContextMenuRef.current = props.onContextMenu
   // 忙碌状态回调放入 ref，避免父组件重渲染时重建扩展
   const aiHintBusyRef = useRef(props.onAIHintBusyChange)
   aiHintBusyRef.current = props.onAIHintBusyChange
@@ -315,6 +321,21 @@ export const CodeMirrorNovelEditor = forwardRef<
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           onChangeRef.current(update.state.doc.toString())
+        }
+      }),
+      EditorView.domEventHandlers({
+        contextmenu: (event, view) => {
+          // 阻止 Chromium 默认菜单，统一交给主进程弹出原生菜单
+          event.preventDefault()
+          const selection = view.state.selection.main
+          const text = selection.empty
+            ? ''
+            : view.state.sliceDoc(selection.from, selection.to)
+          onContextMenuRef.current?.({
+            hasSelection: !selection.empty && text.trim().length > 0,
+            text
+          })
+          return true
         }
       })
     ]
