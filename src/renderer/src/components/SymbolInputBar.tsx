@@ -159,7 +159,7 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
 
   const editor = (
     <div className='w-72'>
-      <div className='mb-1 text-xs text-gray-500'>
+      <div className='mb-1 text-xs text-base-content/60'>
         每行一个符号，最多 {MAX_SYMBOLS} 个
       </div>
       <Input.TextArea
@@ -180,7 +180,7 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
   )
 
   return (
-    <div className='flex shrink-0 items-center gap-2 border-t border-gray-200 bg-gray-50 px-3 py-1'>
+    <div className='flex shrink-0 items-center gap-2 border-t border-base-300 bg-base-200 px-3 py-1'>
       {/* 符号区：数量较多时横向滚动，避免撑高编辑区 */}
       <div className='flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto'>
         {symbols.map((symbol, index) => (
@@ -189,7 +189,7 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
             type='button'
             title={symbol}
             onClick={() => props.onInsert(symbol)}
-            className='min-w-6 shrink-0 rounded px-1.5 py-0.5 text-sm text-gray-600 transition-colors hover:bg-white hover:text-cyan-600'
+            className='min-w-6 shrink-0 rounded px-1.5 py-0.5 text-sm text-base-content/70 transition-colors hover:bg-base-300 hover:text-primary'
           >
             {symbol}
           </button>
@@ -203,7 +203,7 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
         onOpenChange={handleOpenChange}
         placement='topRight'
       >
-        <Button size='small' type='text' icon={<EditOutlined />} className='shrink-0 text-gray-500'>
+        <Button size='small' type='text' icon={<EditOutlined />} className='shrink-0 text-base-content/60'>
           编辑
         </Button>
       </Popover>

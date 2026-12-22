@@ -17,6 +17,7 @@ import { JSX, useEffect, useState } from 'react'
 import { Spin, TreeDataNode, Tooltip, message, Modal, Input, TreeProps } from 'antd'
 import { useCore } from '../providers/CoreProvider'
 import { ContextMenu } from './ContextMenu'
+import { ThemeToggle } from './ThemeToggle'
 import { ContextMenuItem } from './ContextMenu/ContextMenuItem'
 import { NovelSettings } from './NovelSettings'
 
@@ -549,27 +550,32 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </ContextMenu>
 
       {/* 工作区头部 */}
-      <div className='pl-2 pt-1 pb-1 border-b border-gray-300 bg-gray-200 flex items-center justify-between shrink-0'>
-        <div className='flex items-center overflow-hidden'>
-          <span className='font-semibold text-gray-700 shrink-0'>资源管理器</span>
+      <div className='pl-2 pr-1 py-1 border-b border-base-300 bg-base-200 flex items-center justify-between gap-1 shrink-0'>
+        <div className='flex min-w-0 items-center overflow-hidden'>
+          <span className='font-semibold text-base-content shrink-0'>资源管理器</span>
           {props.workspacePath && (
-            <Tooltip title={props.workspacePath}>
-              <span className='ml-2 text-xs text-gray-500 truncate max-w-[150px]'>
-                {props.workspacePath.split(/[/\\]/).pop()}
-              </span>
-            </Tooltip>
+            <span
+              className='ml-2 text-xs text-base-content/60 truncate max-w-[150px]'
+              title={props.workspacePath}
+            >
+              {props.workspacePath.split(/[/\\]/).pop()}
+            </span>
           )}
         </div>
-        <Tooltip title='切换工作区'>
-          <SwapOutlined
-            className='mr-2 cursor-pointer text-gray-500 hover:text-blue-500 transition-colors'
-            onClick={() => props.onChangeWorkspace?.()}
-          />
-        </Tooltip>
+        <div className='flex shrink-0 items-center'>
+          {/* macOS 没有顶部菜单，主题切换放在资源管理器头部 */}
+          <ThemeToggle />
+          <Tooltip title='切换工作区'>
+            <SwapOutlined
+              className='mr-1 cursor-pointer text-base-content/60 hover:text-primary transition-colors'
+              onClick={() => props.onChangeWorkspace?.()}
+            />
+          </Tooltip>
+        </div>
       </div>
 
       {/* 设定类型入口：只保留可点击进入设定库的类型，不再展示小说/文件夹图例 */}
-      <div className='px-2 py-1 border-b border-gray-200 bg-gray-50 flex flex-wrap gap-2 text-xs shrink-0'>
+      <div className='px-2 py-1 border-b border-base-300 bg-base-100 flex flex-wrap gap-2 text-xs shrink-0'>
         {Object.entries(FILE_TYPES).map(([type, config]) => {
           const loreType = LORE_TYPE_BY_FILE_TYPE[type as FileType]
           // 小说类型没有对应的设定库分类，不再作为入口展示
@@ -578,7 +584,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
             <Tooltip key={type} title={`打开设定库 · ${config.label}`}>
               <button
                 type='button'
-                className='flex items-center gap-1 px-1 -mx-0.5 rounded text-gray-600 hover:bg-gray-200 transition-colors'
+                className='flex items-center gap-1 px-1 -mx-0.5 rounded text-base-content/70 hover:bg-base-200 transition-colors'
                 onClick={() => core.bus.emit('lore:open', { type: loreType })}
               >
                 <span style={{ color: config.color }}>{config.icon}</span>

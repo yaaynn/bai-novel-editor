@@ -1,10 +1,8 @@
 import { FolderOpenOutlined } from '@ant-design/icons'
-import { Button, Card, Typography } from 'antd'
 import { JSX } from 'react'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
+import { ThemeToggle } from './ThemeToggle'
 import type { WorkspaceHistoryItem } from '../../../utils/workspace'
-
-const { Text } = Typography
 
 export interface WorkspaceSelectorProps {
   /** 工作区历史（最近打开的工作区） */
@@ -20,6 +18,7 @@ export interface WorkspaceSelectorProps {
   isLoading?: boolean
 }
 
+/** 工作区选择页：DaisyUI 卡片式欢迎界面 */
 export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element => {
   // 选择工作区：历史记录由 App 统一写入
   const handleSelectWorkspace = (): void => {
@@ -33,28 +32,36 @@ export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element =>
   }
 
   return (
-    <div className='h-screen w-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100'>
-      <Card className='w-[520px] shadow-lg'>
-        <div className='py-4 text-center'>
-          <div className='mb-6'>
-            <FolderOpenOutlined className='text-6xl text-blue-500 mb-4' />
-            <h1 className='text-2xl font-bold text-gray-800 mb-2'>小说编辑器</h1>
-            <Text type='secondary'>选择一个文件夹作为您的工作区</Text>
-          </div>
+    <div className='relative flex min-h-screen w-screen items-center justify-center bg-base-200 px-4'>
+      {/* 欢迎页也提供主题切换，避免进入工作区前无法切换 */}
+      <div className='absolute right-4 top-4'>
+        <ThemeToggle />
+      </div>
 
-          <Button
-            type='primary'
-            size='large'
-            icon={<FolderOpenOutlined />}
+      <div className='card w-[560px] max-w-full bg-base-100 shadow-xl'>
+        <div className='card-body items-center px-8 py-8 text-center'>
+          <div className='mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary'>
+            <FolderOpenOutlined className='text-3xl' />
+          </div>
+          <h1 className='text-2xl font-bold text-base-content'>小说编辑器</h1>
+          <p className='mt-1 text-sm text-base-content/60'>选择一个文件夹作为您的工作区</p>
+
+          <button
+            type='button'
+            className='btn btn-primary btn-lg mt-3'
+            disabled={props.isLoading}
             onClick={handleSelectWorkspace}
-            loading={props.isLoading}
-            className='h-12 px-8'
           >
+            {props.isLoading ? (
+              <span className='loading loading-spinner loading-sm' />
+            ) : (
+              <FolderOpenOutlined />
+            )}
             选择工作区
-          </Button>
+          </button>
 
           {/* 最近打开的工作区历史 */}
-          <div className='mt-6 border-t border-gray-100 pt-4'>
+          <div className='mt-6 w-full border-t border-base-300 pt-4'>
             <WorkspaceHistoryList
               history={props.history}
               onOpen={props.onOpenHistory}
@@ -63,13 +70,11 @@ export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element =>
             />
           </div>
 
-          <div className='mt-4'>
-            <Text type='secondary' className='text-xs'>
-              提示：在弹出的窗口中可以点击「新建文件夹」按钮创建新目录
-            </Text>
-          </div>
+          <p className='mt-4 text-xs text-base-content/50'>
+            提示：在弹出的窗口中可以点击「新建文件夹」按钮创建新目录
+          </p>
         </div>
-      </Card>
+      </div>
     </div>
   )
 }

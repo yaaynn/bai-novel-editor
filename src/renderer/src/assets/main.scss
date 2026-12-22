@@ -17,6 +17,11 @@
   display: flex;
   flex-direction: column;
 
+  /* 主编辑区标签栏紧贴下方编辑器，去掉 antd 默认的 16px 下边距 */
+  > .ant-tabs-nav {
+    margin-bottom: 0;
+  }
+
   .ant-tabs-body-holder {
     flex: 1;
     min-height: 0;
@@ -64,7 +69,7 @@
  * 这里覆盖内部样式，让 #、**、- 等标记变小变淡，正文保持醒目。
  */
 .cm-md-mark * {
-  color: #cbd5e1 !important;
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent) !important;
   font-size: 0.62em !important;
   font-weight: 400 !important;
 }

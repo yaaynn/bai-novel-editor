@@ -3,6 +3,14 @@
 @config '../../../../tailwind.config.js';
 
 /*
+ * DaisyUI：使用内置 light / dark 两套主题。
+ * 默认跟随系统，用户手动切换后由 theme.ts 写入 data-theme 持久化。
+ */
+@plugin "daisyui" {
+  themes: light --default, dark --prefersdark;
+}
+
+/*
  * AI 设置界面的语义色 token。
  * 说明：只在 AI 配置相关组件中使用（bg-ai-surface / border-ai-border 等），
  * 不改变现有界面的全局配色。

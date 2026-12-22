@@ -1,7 +1,7 @@
 import { JSX, useEffect, useState, useCallback } from 'react'
 import { TopMenu } from './components/TopMenu'
 import { menus } from './configs/menus'
-import { Modal, Spin, TreeDataNode, message } from 'antd'
+import { Modal, TreeDataNode, message } from 'antd'
 import { Explorer } from './components/Explorer'
 import { MainEditWindow } from './components/MainEditWindow'
 import { NovelSettings } from './components/NovelSettings'
@@ -325,9 +325,9 @@ function App(): JSX.Element {
   // 启动时检查上次工作区，显示加载态避免闪一下选择页
   if (isInitializing) {
     return (
-      <div className='h-screen w-screen flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-blue-50 to-indigo-100'>
-        <Spin size='large' />
-        <div className='text-sm text-gray-500'>正在打开上次的工作区…</div>
+      <div className='h-screen w-screen flex flex-col items-center justify-center gap-3 bg-base-200'>
+        <span className='loading loading-spinner loading-lg text-primary' />
+        <div className='text-sm text-base-content/60'>正在打开上次的工作区…</div>
       </div>
     )
   }
@@ -351,7 +351,7 @@ function App(): JSX.Element {
 
   return (
     <LoreProvider workspacePath={workspacePath}>
-      <div className={'h-screen w-screen relative'}>
+      <div className={'h-screen w-screen relative bg-base-100 text-base-content'}>
       {!useNativeMenu && (
         <div className={'w-full'}>
           <TopMenu menuItems={menus} onMenuClick={handleMenuClick} />
