@@ -652,7 +652,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       .map((volume) => ({
         key: volume.id,
         title: (
-          <div className='my-0.5 flex w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-gray-50 px-2 py-1 transition-colors hover:bg-gray-100'>
+          <div className='my-0.5 flex w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-base-200 px-2 py-1 transition-colors hover:bg-base-300'>
             {/* 文件夹图标与卷名放在同一行；开合由 CSS 跟随展开状态切换 */}
             <span className='volume-folder-icon shrink-0'>
               <FolderOutlined className='volume-folder-closed text-yellow-500' />
@@ -660,8 +660,8 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             </span>
             <Dropdown trigger={['contextMenu']} menu={buildVolumeMenu(volume)}>
               <span className='min-w-0 flex-1 truncate select-none'>
-                <span className='font-medium text-gray-700'>{volume.title}</span>
-                <span className='ml-1 text-xs text-gray-400'>({volume.chapters.length})</span>
+                <span className='font-medium text-base-content'>{volume.title}</span>
+                <span className='ml-1 text-xs text-base-content/50'>({volume.chapters.length})</span>
                 {/* 已填写本卷大纲时显示轻量标记 */}
                 {volume.outline?.trim() ? (
                   <ProfileOutlined
@@ -677,7 +677,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                 size='small'
                 type='text'
                 icon={<MoreOutlined />}
-                className='shrink-0 text-gray-400 hover:text-gray-600'
+                className='shrink-0 text-base-content/50 hover:text-base-content/70'
                 onClick={(event) => event.stopPropagation()}
                 onMouseDown={(event) => event.stopPropagation()}
               />
@@ -693,7 +693,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
               key: chapter.id,
               isLeaf: true,
               title: (
-                <div className='ml-1 flex w-full min-w-0 items-center gap-1 border-l border-gray-200 py-0.5 pl-2'>
+                <div className='ml-1 flex w-full min-w-0 items-center gap-1 border-l border-base-300 py-0.5 pl-2'>
                   <FileTextOutlined className='shrink-0 text-cyan-500' />
                   <Dropdown trigger={['contextMenu']} menu={buildChapterMenu(chapter)}>
                     <span className='min-w-0 flex-1 truncate select-none'>{chapter.title}</span>
@@ -703,7 +703,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                       size='small'
                       type='text'
                       icon={<MoreOutlined />}
-                      className='shrink-0 text-gray-400 hover:text-gray-600'
+                      className='shrink-0 text-base-content/50 hover:text-base-content/70'
                       onClick={(event) => event.stopPropagation()}
                       onMouseDown={(event) => event.stopPropagation()}
                     />
@@ -721,9 +721,9 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
               isLeaf: true,
               selectable: false,
               title: (
-                <div className='ml-1 border-l border-dashed border-gray-200 py-0.5 pl-2'>
+                <div className='ml-1 border-l border-dashed border-base-300 py-0.5 pl-2'>
                   <span
-                    className='cursor-pointer text-xs text-gray-400 hover:text-cyan-600'
+                    className='cursor-pointer text-xs text-base-content/50 hover:text-cyan-600'
                     onClick={(event) => {
                       event.stopPropagation()
                       openDialog({ type: 'newChapter', volumeId: volume.id }, '新章节')
@@ -756,7 +756,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   return (
     <div
       ref={splitterRef}
-      className='h-full min-w-0 bg-gray-50'
+      className='h-full min-w-0 bg-base-200'
       style={{ height: '100%', overflow: 'hidden' }}
     >
       {/* 左右分栏：拖拽中间分隔条调整章节面板宽度 */}
@@ -777,9 +777,9 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
           max={maxSidebarWidth}
         >
           {/* 左侧卷/章节列表 */}
-          <div className='flex h-full flex-col border-r border-gray-200 bg-white'>
+          <div className='flex h-full flex-col border-r border-base-300 bg-base-100'>
         {/* 顶部按钮区 */}
-        <div className='p-2 border-b border-gray-200 flex flex-wrap items-center gap-2'>
+        <div className='p-2 border-b border-base-300 flex flex-wrap items-center gap-2'>
           <Button
             size='small'
             icon={<SettingOutlined />}
@@ -833,10 +833,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         </div>
 
         {/* 搜索框 */}
-        <div className='p-2 border-b border-gray-200'>
+        <div className='p-2 border-b border-base-300'>
           <Input
             placeholder='搜索章节...'
-            prefix={<SearchOutlined className='text-gray-400' />}
+            prefix={<SearchOutlined className='text-base-content/50' />}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
             allowClear
@@ -869,7 +869,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         </div>
 
         {/* 统计信息 */}
-        <div className='p-2 border-t border-gray-200 text-xs text-gray-500 text-center'>
+        <div className='p-2 border-t border-base-300 text-xs text-base-content/60 text-center'>
           {getFlatChapterList(props.chapterData).length} 个章节 / {props.chapterData.volumes.length} 卷
         </div>
           </div>
@@ -891,7 +891,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                 onDirtyChange={props.onDirtyChange}
               />
             ) : (
-              <div className='h-full flex items-center justify-center text-gray-400'>
+              <div className='h-full flex items-center justify-center text-base-content/50'>
                 <Empty description='从左侧选择章节开始编辑' />
               </div>
             )}
@@ -933,7 +933,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
           {/* 新建章节时可选择所属卷，默认当前章节所在卷 */}
           {dialog?.type === 'newChapter' && (
             <div>
-              <div className='mb-1 text-xs text-gray-500'>所属卷</div>
+              <div className='mb-1 text-xs text-base-content/60'>所属卷</div>
               <Select
                 className='w-full'
                 value={dialog.volumeId}

@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, Menu } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
@@ -442,6 +442,11 @@ const watchDir = (dirPath: string): FSWatcher => {
 
 function initialIpcMain(): void {
   ipcMain.on('ping', () => console.log('pong'))
+
+  // 主题切换：让 macOS 原生标题栏、菜单等跟随应用明暗设置
+  ipcMain.handle(channels.SET_NATIVE_THEME, (_event, theme: 'light' | 'dark'): void => {
+    nativeTheme.themeSource = theme
+  })
 
   // 打开目录选择对话框（带新建文件夹按钮）
   ipcMain.handle(

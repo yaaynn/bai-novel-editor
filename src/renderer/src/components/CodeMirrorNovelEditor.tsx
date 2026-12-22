@@ -110,18 +110,20 @@ const writingTheme = EditorView.theme({
   '&': {
     height: '100%',
     fontSize: '16px',
-    color: '#334155',
-    backgroundColor: '#ffffff'
+    // 使用 DaisyUI 主题变量，切换明暗时编辑器自动跟随
+    color: 'var(--color-base-content)',
+    backgroundColor: 'var(--color-base-100)'
   },
   '.cm-scroller': {
     overflow: 'auto',
     // 行距由外层设置，缺省 2.1
     lineHeight: 'var(--novel-line-height, 2.1)',
-    fontFamily: 'inherit'
+    fontFamily: 'inherit',
+    backgroundColor: 'var(--color-base-100)'
   },
   '.cm-content': {
     padding: '40px 56px 120px',
-    caretColor: '#4f46e5'
+    caretColor: 'var(--color-primary)'
   },
   '.cm-line': {
     padding: '0 2px'
@@ -130,44 +132,56 @@ const writingTheme = EditorView.theme({
     outline: 'none'
   },
   '.cm-cursor, .cm-dropCursor': {
-    borderLeftColor: '#4f46e5',
+    borderLeftColor: 'var(--color-primary)',
     borderLeftWidth: '2px'
   },
   '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection': {
-    backgroundColor: '#dbeafe'
+    backgroundColor: 'color-mix(in oklab, var(--color-primary) 22%, transparent)'
   },
   '.cm-placeholder': {
-    color: '#cbd5e1'
+    color: 'color-mix(in oklab, var(--color-base-content) 35%, transparent)'
   },
   /* Markdown 标记淡化：标题的 #、粗体的 ** 等不再和正文抢视觉 */
   '.cm-md-mark': {
-    color: '#cbd5e1',
+    color: 'color-mix(in oklab, var(--color-base-content) 30%, transparent)',
     fontWeight: '400'
   },
   '.cm-panels': {
-    backgroundColor: '#f8fafc',
-    color: '#334155'
+    backgroundColor: 'var(--color-base-200)',
+    color: 'var(--color-base-content)'
   },
   '.cm-searchMatch': {
-    backgroundColor: '#fef08a'
+    backgroundColor: 'color-mix(in oklab, var(--color-warning) 35%, transparent)'
   }
 })
 
 /**
  * Markdown 语法高亮：标题、粗体、斜体、链接等直接呈现排版效果，
  * 保留 Markdown 标记，方便后续接入行内 AI 建议。
+ * 颜色全部使用主题变量，深色模式下自动切换为浅色文字。
  */
 const markdownHighlight = HighlightStyle.define([
-  { tag: tags.heading1, fontSize: '1.7em', fontWeight: '700', color: '#0f172a' },
-  { tag: tags.heading2, fontSize: '1.4em', fontWeight: '700', color: '#0f172a' },
-  { tag: tags.heading3, fontSize: '1.18em', fontWeight: '600', color: '#1e293b' },
-  { tag: tags.strong, fontWeight: '700', color: '#0f172a' },
+  { tag: tags.heading1, fontSize: '1.7em', fontWeight: '700', color: 'var(--color-base-content)' },
+  { tag: tags.heading2, fontSize: '1.4em', fontWeight: '700', color: 'var(--color-base-content)' },
+  { tag: tags.heading3, fontSize: '1.18em', fontWeight: '600', color: 'var(--color-base-content)' },
+  { tag: tags.strong, fontWeight: '700', color: 'var(--color-base-content)' },
   { tag: tags.emphasis, fontStyle: 'italic' },
   { tag: tags.strikethrough, textDecoration: 'line-through' },
-  { tag: tags.link, color: '#2563eb', textDecoration: 'underline' },
-  { tag: tags.url, color: '#64748b' },
-  { tag: tags.monospace, fontFamily: 'monospace', backgroundColor: '#f1f5f9' },
-  { tag: tags.quote, color: '#64748b', fontStyle: 'italic' }
+  { tag: tags.link, color: 'var(--color-primary)', textDecoration: 'underline' },
+  {
+    tag: tags.url,
+    color: 'color-mix(in oklab, var(--color-base-content) 60%, transparent)'
+  },
+  {
+    tag: tags.monospace,
+    fontFamily: 'monospace',
+    backgroundColor: 'var(--color-base-200)'
+  },
+  {
+    tag: tags.quote,
+    color: 'color-mix(in oklab, var(--color-base-content) 60%, transparent)',
+    fontStyle: 'italic'
+  }
 ])
 
 /** Markdown 标记对应的语法节点名 */

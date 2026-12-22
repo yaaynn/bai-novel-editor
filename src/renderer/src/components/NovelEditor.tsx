@@ -547,7 +547,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
 
   if (isLoading) {
     return (
-      <div className='h-full w-full flex justify-center items-center bg-gray-50'>
+      <div className='h-full w-full flex justify-center items-center bg-base-200'>
         <Spin indicator={<LoadingOutlined spin />} size='large' />
       </div>
     )
@@ -556,9 +556,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
   return (
     <div className='h-full w-full flex flex-col'>
       {/* 工具栏 */}
-      <div className='flex items-center justify-between px-4 py-2 bg-gray-100 border-b border-gray-200'>
+      <div className='flex items-center justify-between px-4 py-2 bg-base-300 border-b border-base-300'>
         <div className='flex items-center gap-2'>
-          <span className='font-medium text-gray-700'>{props.chapterInfo.title}</span>
+          <span className='font-medium text-base-content'>{props.chapterInfo.title}</span>
           {isDirty && (
             <span className='text-xs text-orange-500 bg-orange-100 px-2 py-0.5 rounded'>未保存</span>
           )}
@@ -573,7 +573,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             content={
               <div className='w-64 space-y-1'>
                 <div className='flex items-center justify-between gap-3 py-1'>
-                  <span className='text-xs text-gray-600'>设定高亮</span>
+                  <span className='text-xs text-base-content/70'>设定高亮</span>
                   <Switch
                     size='small'
                     checked={loreHintsEnabled}
@@ -581,7 +581,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                   />
                 </div>
                 <div className='flex items-center justify-between gap-3 py-1'>
-                  <span className='text-xs text-gray-600'>自动完成</span>
+                  <span className='text-xs text-base-content/70'>自动完成</span>
                   <Switch
                     size='small'
                     checked={loreAutocompleteEnabled}
@@ -589,7 +589,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                   />
                 </div>
                 <div className='flex items-center justify-between gap-3 py-1'>
-                  <span className='text-xs text-gray-600'>AI 行内提示</span>
+                  <span className='text-xs text-base-content/70'>AI 行内提示</span>
                   <Switch
                     size='small'
                     checked={aiHintEnabled}
@@ -600,7 +600,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                 {aiHintEnabled && (
                   <>
                     <div className='flex items-center justify-between gap-3 py-1'>
-                      <span className='text-xs text-gray-600'>提示服务</span>
+                      <span className='text-xs text-base-content/70'>提示服务</span>
                       <Select
                         size='small'
                         className='w-36'
@@ -618,7 +618,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                       />
                     </div>
                     <div className='flex items-center justify-between gap-3 py-1'>
-                      <span className='text-xs text-gray-600'>提示模型</span>
+                      <span className='text-xs text-base-content/70'>提示模型</span>
                       <Select
                         size='small'
                         className='w-36'
@@ -638,7 +638,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                       />
                     </div>
                     {aiProfiles.length === 0 && (
-                      <div className='text-[11px] text-gray-400'>
+                      <div className='text-[11px] text-base-content/50'>
                         还没有 AI 服务，请先在 AI 写作面板的配置中添加。
                       </div>
                     )}
@@ -658,11 +658,11 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
                     提示词设置
                   </Button>
                 </div>
-                <div className='text-[11px] leading-4 text-gray-400'>
+                <div className='text-[11px] leading-4 text-base-content/50'>
                   设定高亮会在名称下显示虚线，悬停查看资料；AI 行内提示在停笔后给出灰色续写建议，Tab 接受、Esc 忽略。
                 </div>
                 <div className='flex items-center justify-between gap-3 py-1'>
-                  <span className='text-xs text-gray-600'>行距</span>
+                  <span className='text-xs text-base-content/70'>行距</span>
                   <Select
                     size='small'
                     value={lineHeight}
@@ -708,10 +708,10 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             </Button>
           </Tooltip>
           {lastAutoSavedAt && (
-            <span className='text-xs text-gray-400'>已自动保存 {lastAutoSavedAt}</span>
+            <span className='text-xs text-base-content/50'>已自动保存 {lastAutoSavedAt}</span>
           )}
           <Tooltip title='开启后停止输入 3 秒自动保存'>
-            <span className='flex items-center gap-1 text-xs text-gray-600'>
+            <span className='flex items-center gap-1 text-xs text-base-content/70'>
               <Switch size='small' checked={autoSave} onChange={handleToggleAutoSave} />
               自动保存
             </span>
@@ -732,7 +732,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
       </div>
 
       {/* Markdown 格式工具栏：命令直接作用于 CodeMirror 选区 */}
-      <div className='flex items-center gap-1 px-3 py-1 bg-white border-b border-gray-200 shrink-0'>
+      <div className='flex items-center gap-1 px-3 py-1 bg-base-100 border-b border-base-300 shrink-0'>
         <Tooltip title='撤销'>
           <Button size='small' type='text' icon={<UndoOutlined />} onClick={() => codeMirrorRef.current?.undo()} />
         </Tooltip>
@@ -812,7 +812,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
             onClick={() => codeMirrorRef.current?.insertLink()}
           />
         </Tooltip>
-        <span className='ml-auto text-[11px] text-gray-400'>Markdown</span>
+        <span className='ml-auto text-[11px] text-base-content/50'>Markdown</span>
       </div>
 
       {/* 编辑器与 AI 写作面板：拖拽分隔条调整 AI 面板宽度 */}
@@ -880,7 +880,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
       <SymbolInputBar onInsert={(text) => codeMirrorRef.current?.insertMarkdown(text)} />
 
       {/* 字数统计 */}
-      <div className='px-4 py-2 bg-gray-50 border-t border-gray-200 text-sm text-gray-500 flex items-center gap-4'>
+      <div className='px-4 py-2 bg-base-200 border-t border-base-300 text-sm text-base-content/60 flex items-center gap-4'>
         <Tooltip title='中文字数'>
           <span className='flex items-center gap-1'>
             <FileTextOutlined />
@@ -919,8 +919,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
               aiHintBusy
                 ? 'text-indigo-500'
                 : aiHintEnabled
-                  ? 'cursor-pointer text-gray-500 hover:text-indigo-500'
-                  : 'text-gray-300'
+                  ? 'cursor-pointer text-base-content/60 hover:text-indigo-500'
+                  : 'text-base-content/30'
             }`}
           >
             {aiHintBusy ? <LoadingOutlined spin /> : <RobotOutlined />}
@@ -979,7 +979,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>((prop
           </Button>
         ]}
       >
-        <p className='text-xs text-gray-500 mb-2'>
+        <p className='text-xs text-base-content/60 mb-2'>
           这段内容会作为系统提示词随行内续写请求发送；留空保存会回退到默认提示词。
         </p>
         <Input.TextArea

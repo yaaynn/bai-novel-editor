@@ -1,6 +1,7 @@
 import { JSX, useEffect, useRef, useState } from 'react'
 import Vditor from 'vditor'
 import 'vditor/dist/index.css'
+import { getTheme, subscribeTheme } from '../theme'
 
 import CryptoJs from 'crypto-js'
 import { Spin } from 'antd'
@@ -87,8 +88,12 @@ export const Editor = (props: EditorProps): JSX.Element => {
   }
 
   useEffect(() => {
+    // 主题订阅句柄：Vditor 初始化后赋值，卸载时统一取消
+    let unsubscribeTheme: (() => void) | undefined
     if (vditorRef) {
       const $vditor = new Vditor(elementId, {
+        // 初始主题跟随应用当前明暗设置
+        theme: getTheme() === 'dark' ? 'dark' : 'classic',
         // 打包后页面以 file:// 加载，使用相对路径读取随应用发布的 dist 资源；开发时使用 dev server 源
         cdn: window.location.protocol === 'file:' ? '.' : window.location.origin,
         height: '100%',
@@ -96,7 +101,10 @@ export const Editor = (props: EditorProps): JSX.Element => {
           enable: true
         },
         preview: {
-          maxWidth: 1200
+          maxWidth: 1200,
+          theme: {
+            current: getTheme() === 'dark' ? 'dark' : 'light'
+          }
         },
         outline: {
           enable: true,
@@ -123,11 +131,18 @@ export const Editor = (props: EditorProps): JSX.Element => {
           })
         }
       })
+
+      // 应用主题切换时同步 Vditor 编辑器与预览区主题
+      unsubscribeTheme = subscribeTheme(() => {
+        const dark = getTheme() === 'dark'
+        $vditor.setTheme(dark ? 'dark' : 'classic', dark ? 'dark' : 'light')
+      })
     }
     core.bus.on('editor-activate-key:change', handleEditorKeyChange)
     handleEditorKeyChange(props.currentKey)
     return (): void => {
-      // 注销事件
+      // 注销事件与主题订阅
+      unsubscribeTheme?.()
       core.bus.off('editor-activate-key:change', handleEditorKeyChange)
       document.removeEventListener('keydown', keyDownKeyBoard)
       core.bus.off('editor-activate:append', append)
@@ -140,7 +155,7 @@ export const Editor = (props: EditorProps): JSX.Element => {
   return (
     <div className={'h-full w-full'}>
       {loading ? (
-        <div className={'h-full w-full flex justify-center items-center bg-gray-100'}>
+        <div className={'h-full w-full flex justify-center items-center bg-base-200'}>
           <Spin indicator={<LoadingOutlined spin />} size="large" />
         </div>
       ) : (

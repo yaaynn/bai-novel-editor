@@ -52,5 +52,7 @@ export const channels = {
   UPDATE_DOWNLOAD: 'update-download',
   UPDATE_INSTALL: 'update-install',
   UPDATE_OPEN_RELEASES: 'update-open-releases',
-  UPDATE_STATUS: 'update-status'
+  UPDATE_STATUS: 'update-status',
+  // 主题：同步原生窗口边框与系统菜单的明暗外观
+  SET_NATIVE_THEME: 'set-native-theme'
 }

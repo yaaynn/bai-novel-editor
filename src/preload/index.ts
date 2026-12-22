@@ -93,6 +93,8 @@ export interface IElectronWindowAPI {
   windowCommand: (command: 'reload' | 'toggle-fullscreen' | 'toggle-devtools') => Promise<void>
   // 应用命令：退出 / 获取版本号
   appCommand: (command: 'quit' | 'version') => Promise<string | undefined>
+  // 主题：同步原生窗口边框与菜单的明暗外观
+  setNativeTheme: (theme: 'light' | 'dark') => Promise<void>
   // 编辑器右键菜单：由主进程弹出原生菜单，创建资料的结果通过事件回传
   showEditorContextMenu: (payload: EditorContextMenuPayload) => void
   onCreateLoreFromSelection: (callback: (text: string) => void) => () => void
@@ -300,6 +302,10 @@ const api: IElectronWindowAPI = {
   // 应用命令
   appCommand: (command: 'quit' | 'version'): Promise<string | undefined> => {
     return ipcRenderer.invoke('app-command', command)
+  },
+  // 同步原生窗口主题
+  setNativeTheme: (theme: 'light' | 'dark'): Promise<void> => {
+    return ipcRenderer.invoke(channels.SET_NATIVE_THEME, theme)
   },
   // 编辑器右键菜单：只发送请求，菜单项点击结果由主进程事件回传
   showEditorContextMenu: (payload: EditorContextMenuPayload): void => {
