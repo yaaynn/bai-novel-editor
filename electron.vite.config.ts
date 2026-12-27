@@ -72,8 +72,9 @@ export default defineConfig({
   renderer: {
     // 固定开发端口：Vite 默认在端口占用时自动换端口，而 localStorage 按来源隔离，
     // 换端口会导致 AI 提示开关等本地设置看起来被重置。
+    // 允许通过 NOVEL_EDITOR_DEV_PORT 临时指定其他端口，仅用于本机 5173 被占用时预览。
     server: {
-      port: 5173,
+      port: Number(process.env.NOVEL_EDITOR_DEV_PORT) || 5173,
       strictPort: true
     },
     resolve: {
