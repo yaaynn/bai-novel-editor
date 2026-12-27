@@ -40,6 +40,9 @@ export const channels = {
   AI_WRITING_TOOL_CONFIRM: 'ai-writing-tool-confirm',
   // AI 配置：扫描提供商提供的模型列表
   LORE_AI_LIST_MODELS: 'lore-ai-list-models',
+  // AI 网络代理：测试连接与读取系统代理
+  LORE_AI_PROXY_TEST: 'lore-ai-proxy-test',
+  LORE_AI_PROXY_RESOLVE: 'lore-ai-proxy-resolve',
   // 插件系统：扫描、启用状态、外部目录与资源打开
   PLUGINS_LIST: 'plugins-list',
   PLUGINS_SET_ENABLED: 'plugins-set-enabled',

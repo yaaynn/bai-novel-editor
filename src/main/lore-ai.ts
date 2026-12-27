@@ -19,11 +19,23 @@ import {
   type LoreAIProfileInput,
   type LoreAIProfileTier,
   type LoreAIPromptInput,
+  type LoreAIProxyInput,
+  type LoreAIProxyMode,
+  type LoreAIProxyResolveResult,
+  type LoreAIProxyTestRequest,
+  type LoreAIProxyTestResult,
   type LoreAISaveSettingsResult,
   type LoreAISettings,
   type LoreAISettingsMutation,
   type LoreAITask
 } from '../utils/lore-ai'
+import { normalizeProxyAddress } from '../utils/lore-ai-proxy'
+import {
+  aiFetch,
+  configureAIProxy,
+  resolveSystemProxy,
+  testAIProxyConnection
+} from './ai-network'
 import { LORE_AI_BUILTIN_PROMPTS } from '../utils/lore-ai-prompts'
 import {
   AI_WRITING_MAX_HISTORY,
@@ -78,12 +90,22 @@ interface StoredPromptTask {
   defaultId: string
 }
 
-/** 当前设置文件结构（v3） */
+/** 磁盘上保存的代理设置（密码为 safeStorage 加密后的 base64） */
+interface StoredProxySettings {
+  enabled: boolean
+  mode: LoreAIProxyMode
+  url: string
+  username: string
+  encryptedPassword?: string
+}
+
+/** 当前设置文件结构（v4） */
 interface StoredLoreAISettings {
-  version: 3
+  version: 4
   profiles: StoredProfile[]
   defaults: Record<LoreAITask, string | null>
   prompts: Record<LoreAITask, StoredPromptTask>
+  proxy: StoredProxySettings
 }
 
 /** 旧版扁平结构，仅用于迁移，不再写入 */
@@ -191,17 +213,42 @@ function createBuiltinPromptTask(task: LoreAITask): StoredPromptTask {
   return { versions: [builtin], defaultId: builtin.id }
 }
 
-/** 创建空设置：没有配置，提示词使用内置版本 */
+/** 创建空设置：没有配置，提示词使用内置版本，代理默认关闭 */
 function createDefaultSettings(): StoredLoreAISettings {
   return {
-    version: 3,
+    version: 4,
     profiles: [],
     defaults: { extract: null, complete: null, writing: null },
     prompts: {
       extract: createBuiltinPromptTask('extract'),
       complete: createBuiltinPromptTask('complete'),
       writing: createBuiltinPromptTask('writing')
+    },
+    proxy: {
+      enabled: false,
+      mode: 'system',
+      url: '',
+      username: '',
+      encryptedPassword: undefined
     }
+  }
+}
+
+/** 规范化磁盘上的代理设置，损坏字段回退默认值 */
+function normalizeStoredProxy(raw: unknown): StoredProxySettings {
+  if (!isRecord(raw)) {
+    return { enabled: false, mode: 'system', url: '', username: '', encryptedPassword: undefined }
+  }
+
+  return {
+    enabled: raw.enabled === true,
+    mode: raw.mode === 'custom' ? 'custom' : 'system',
+    url: typeof raw.url === 'string' ? raw.url.trim() : '',
+    username: typeof raw.username === 'string' ? raw.username.trim() : '',
+    encryptedPassword:
+      typeof raw.encryptedPassword === 'string' && raw.encryptedPassword
+        ? raw.encryptedPassword
+        : undefined
   }
 }
 
@@ -299,6 +346,8 @@ function normalizeStoredSettings(raw: Record<string, unknown>): StoredLoreAISett
   settings.prompts.extract = normalizePromptTask('extract', prompts.extract)
   settings.prompts.complete = normalizePromptTask('complete', prompts.complete)
   settings.prompts.writing = normalizePromptTask('writing', prompts.writing)
+  // v3 没有代理字段，这里统一补默认值完成 v4 迁移
+  settings.proxy = normalizeStoredProxy(raw.proxy)
 
   return settings
 }
@@ -345,8 +394,17 @@ async function readStoredSettings(): Promise<StoredLoreAISettings> {
   try {
     const raw = await fs.promises.readFile(getSettingsPath(), 'utf8')
     const data: unknown = JSON.parse(raw)
-    if (isRecord(data) && data.version === 3) {
-      return normalizeStoredSettings(data)
+    if (isRecord(data) && (data.version === 3 || data.version === 4)) {
+      const normalized = normalizeStoredSettings(data)
+      // v3 → v4：补上代理字段后立即落盘，避免每次读取重复迁移
+      if (data.version !== 4) {
+        try {
+          await writeStoredSettings(normalized)
+        } catch (error) {
+          console.error('迁移 AI 设置到 v4 失败:', error)
+        }
+      }
+      return normalized
     }
 
     // 旧版扁平结构：迁移后立即落盘，避免每次读取都重复迁移
@@ -366,7 +424,7 @@ async function readStoredSettings(): Promise<StoredLoreAISettings> {
 /** 把磁盘设置转换为可返回给渲染层的安全结构（移除密钥密文） */
 function toPublicSettings(stored: StoredLoreAISettings): LoreAISettings {
   return {
-    version: 3,
+    version: 4,
     profiles: stored.profiles.map((profile) => ({
       id: profile.id,
       name: profile.name,
@@ -391,6 +449,13 @@ function toPublicSettings(stored: StoredLoreAISettings): LoreAISettings {
         versions: stored.prompts.writing.versions.map((version) => ({ ...version })),
         defaultId: stored.prompts.writing.defaultId
       }
+    },
+    proxy: {
+      enabled: stored.proxy.enabled,
+      mode: stored.proxy.mode,
+      url: stored.proxy.url,
+      username: stored.proxy.username,
+      hasPassword: Boolean(stored.proxy.encryptedPassword)
     }
   }
 }
@@ -571,6 +636,97 @@ function applySetDefaultPrompt(
   return null
 }
 
+/** 应用“保存代理”：校验地址与认证信息，密码沿用安全存储 */
+function applyProxyInput(stored: StoredLoreAISettings, input: LoreAIProxyInput): string | null {
+  if (!isRecord(input)) return '代理设置无效'
+
+  const mode = input.mode === 'custom' ? 'custom' : input.mode === 'system' ? 'system' : null
+  if (!mode) return '代理模式无效'
+
+  const enabled = input.enabled === true
+  let url = typeof input.url === 'string' ? input.url.trim() : ''
+
+  if (mode === 'custom' && url) {
+    const normalized = normalizeProxyAddress(url)
+    if (!normalized.success) return normalized.error
+    url = normalized.url
+  }
+  // 启用自定义代理时必须提供地址；关闭时允许保留空地址
+  if (enabled && mode === 'custom' && !url) {
+    return '请填写代理地址'
+  }
+
+  const username = typeof input.username === 'string' ? input.username.trim() : ''
+  let encryptedPassword = stored.proxy.encryptedPassword
+
+  if (input.clearPassword) {
+    encryptedPassword = undefined
+  } else if (typeof input.password === 'string' && input.password.trim()) {
+    if (!safeStorage.isEncryptionAvailable()) {
+      return '系统安全存储不可用，无法保存代理密码'
+    }
+    encryptedPassword = safeStorage.encryptString(input.password.trim()).toString('base64')
+  }
+
+  stored.proxy = { enabled, mode, url, username, encryptedPassword }
+  return null
+}
+
+/** 解密代理密码；没有密码时返回空字符串 */
+function decryptProxyPassword(proxy: StoredProxySettings): { success: true; password: string } | { success: false; error: string } {
+  if (!proxy.encryptedPassword) return { success: true, password: '' }
+  if (!safeStorage.isEncryptionAvailable()) {
+    return { success: false, error: '系统安全存储不可用，无法读取代理密码' }
+  }
+  try {
+    return {
+      success: true,
+      password: safeStorage.decryptString(Buffer.from(proxy.encryptedPassword, 'base64'))
+    }
+  } catch (error) {
+    console.error('读取代理密码失败:', error)
+    return { success: false, error: '读取代理密码失败，请重新配置' }
+  }
+}
+
+/** 把磁盘代理设置应用到独立 AI 会话 */
+async function applyStoredProxySettings(proxy: StoredProxySettings): Promise<void> {
+  const decrypted = decryptProxyPassword(proxy)
+  if (!decrypted.success) {
+    console.error(decrypted.error)
+  }
+
+  try {
+    await configureAIProxy({
+      enabled: proxy.enabled,
+      mode: proxy.mode,
+      url: proxy.url,
+      username: proxy.username,
+      password: decrypted.success ? decrypted.password : ''
+    })
+  } catch (error) {
+    console.error('应用 AI 代理失败，已回退直连:', error)
+    // 配置损坏时回退直连，避免所有 AI 请求不可用
+    try {
+      await configureAIProxy({
+        enabled: false,
+        mode: 'system',
+        url: '',
+        username: '',
+        password: ''
+      })
+    } catch (fallbackError) {
+      console.error('回退直连失败:', fallbackError)
+    }
+  }
+}
+
+/** 应用启动时读取设置并初始化 AI 代理 */
+export async function initializeAIProxy(): Promise<void> {
+  const stored = await readStoredSettings()
+  await applyStoredProxySettings(stored.proxy)
+}
+
 /** 保存设置变更：统一校验后原子写盘，并返回最新设置 */
 export async function updateLoreAISettings(
   mutation: LoreAISettingsMutation
@@ -602,6 +758,9 @@ export async function updateLoreAISettings(
     case 'set-default-prompt':
       error = applySetDefaultPrompt(stored, mutation.task, mutation.versionId)
       break
+    case 'save-proxy':
+      error = applyProxyInput(stored, mutation.proxy)
+      break
     default:
       error = '不支持的设置操作'
   }
@@ -610,11 +769,54 @@ export async function updateLoreAISettings(
 
   try {
     await writeStoredSettings(stored)
+    // 代理变更立即生效；其它设置变更不需要重置网络会话
+    if (mutation.type === 'save-proxy') {
+      await applyStoredProxySettings(stored.proxy)
+    }
     return { success: true, settings: toPublicSettings(stored) }
   } catch (writeError) {
     console.error('保存 AI 设置失败:', writeError)
     return { success: false, error: '保存 AI 设置失败' }
   }
+}
+
+/**
+ * 测试代理连通性。
+ * 表单可能尚未保存，这里复用同一套校验逻辑，但只在独立测试会话中生效。
+ */
+export async function testLoreAIProxy(
+  request: LoreAIProxyTestRequest
+): Promise<LoreAIProxyTestResult> {
+  if (!isRecord(request) || !isRecord(request.proxy)) {
+    return { success: false, error: '测试请求无效' }
+  }
+
+  const stored = await readStoredSettings()
+  const draft: StoredLoreAISettings = { ...stored, proxy: { ...stored.proxy } }
+  // 测试时强制启用，方便用户在保存前验证地址是否可用
+  const error = applyProxyInput(draft, { ...request.proxy, enabled: true } as LoreAIProxyInput)
+  if (error) return { success: false, error }
+
+  const decrypted = decryptProxyPassword(draft.proxy)
+  if (!decrypted.success) return { success: false, error: decrypted.error }
+
+  return await testAIProxyConnection(
+    {
+      enabled: true,
+      mode: draft.proxy.mode,
+      url: draft.proxy.url,
+      username: draft.proxy.username,
+      password: decrypted.password
+    },
+    request.targetUrl
+  )
+}
+
+/** 读取系统代理，仅返回给界面填充表单，不写入设置 */
+export async function resolveLoreAIProxyFromSystem(
+  targetUrl?: string
+): Promise<LoreAIProxyResolveResult> {
+  return await resolveSystemProxy(targetUrl)
 }
 
 /** 调用 AI 时可覆盖的配置：写作面板临时选择提供商/模型时使用 */
@@ -716,7 +918,7 @@ export async function listAIModels(
   const timer = setTimeout(() => controller.abort(), 15000)
 
   try {
-    const response = await fetch(buildModelsEndpoint(baseUrl), {
+    const response = await aiFetch(buildModelsEndpoint(baseUrl), {
       method: 'GET',
       headers,
       signal: controller.signal
@@ -934,7 +1136,7 @@ async function callChatCompletion(
   if (config.apiKey) headers.Authorization = `Bearer ${config.apiKey}`
 
   try {
-    const response = await fetch(buildChatEndpoint(config.baseUrl), {
+    const response = await aiFetch(buildChatEndpoint(config.baseUrl), {
       method: 'POST',
       headers,
       body: JSON.stringify({
@@ -1587,7 +1789,7 @@ export async function startAIWritingStream(
     try {
       for (let round = 1; round <= MAX_AGENT_ROUNDS; round++) {
         const wantsTools = useAgent
-        const response = await fetch(buildChatEndpoint(config.baseUrl), {
+        const response = await aiFetch(buildChatEndpoint(config.baseUrl), {
           method: 'POST',
           headers,
           body: JSON.stringify({

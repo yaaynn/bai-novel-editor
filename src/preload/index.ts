@@ -16,7 +16,10 @@ import type {
   LoreAIModelListResult,
   LoreAISaveSettingsResult,
   LoreAISettings,
-  LoreAISettingsMutation
+  LoreAISettingsMutation,
+  LoreAIProxyResolveResult,
+  LoreAIProxyTestRequest,
+  LoreAIProxyTestResult
 } from '../utils/lore-ai'
 import type { LoreAvatarResult } from '../utils/lore-avatar'
 import type {
@@ -53,6 +56,10 @@ export interface IElectronWindowAPI {
   updateLoreAISettings: (mutation: LoreAISettingsMutation) => Promise<LoreAISaveSettingsResult>
   // 扫描提供商模型列表，供配置中勾选启用
   listAIModels: (request: LoreAIModelListRequest) => Promise<LoreAIModelListResult>
+  // 测试代理连通性（可携带尚未保存的配置）
+  testLoreAIProxy: (request: LoreAIProxyTestRequest) => Promise<LoreAIProxyTestResult>
+  // 读取系统代理，仅用于填充表单
+  resolveSystemProxy: (targetUrl?: string) => Promise<LoreAIProxyResolveResult>
   extractLoreWithAI: (request: LoreAIExtractRequest) => Promise<LoreAIExtractResult>
   completeLoreWithAI: (request: LoreAICompleteRequest) => Promise<LoreAICompleteResult>
   // AI 写作：流式生成、取消与事件订阅
@@ -173,6 +180,14 @@ const api: IElectronWindowAPI = {
   // 扫描提供商提供的模型列表
   listAIModels: (request: LoreAIModelListRequest): Promise<LoreAIModelListResult> => {
     return ipcRenderer.invoke(channels.LORE_AI_LIST_MODELS, request)
+  },
+  // 测试代理连通性
+  testLoreAIProxy: (request: LoreAIProxyTestRequest): Promise<LoreAIProxyTestResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_PROXY_TEST, request)
+  },
+  // 读取系统代理配置
+  resolveSystemProxy: (targetUrl?: string): Promise<LoreAIProxyResolveResult> => {
+    return ipcRenderer.invoke(channels.LORE_AI_PROXY_RESOLVE, targetUrl)
   },
   // 从章节文本提取设定候选
   extractLoreWithAI: (request: LoreAIExtractRequest): Promise<LoreAIExtractResult> => {

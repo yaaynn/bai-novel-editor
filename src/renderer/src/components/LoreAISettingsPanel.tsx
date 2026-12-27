@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Button, Select, Spin, message } from 'antd'
+import { Button, Select, Spin, Switch, message } from 'antd'
 import { FileTextOutlined, SettingOutlined } from '@ant-design/icons'
 import {
   LORE_AI_TASK_LABELS,
@@ -7,8 +7,10 @@ import {
   type LoreAISettings,
   type LoreAITask
 } from '../../../utils/lore-ai'
+import { describeProxySettings } from '../../../utils/lore-ai-proxy'
 import { LoreAIProfilesModal } from './LoreAIProfilesModal'
 import { LoreAIPromptsModal } from './LoreAIPromptsModal'
+import { LoreAIProxyModal } from './LoreAIProxyModal'
 
 interface LoreAISettingsPanelProps {
   /** 当前任务：章节提取与设定补全各自选择默认配置与提示词 */
@@ -30,6 +32,8 @@ export const LoreAISettingsPanel = ({
   const [saving, setSaving] = useState(false)
   const [profilesOpen, setProfilesOpen] = useState(false)
   const [promptsOpen, setPromptsOpen] = useState(false)
+  const [proxyOpen, setProxyOpen] = useState(false)
+  const [proxySaving, setProxySaving] = useState(false)
 
   // 回调放入 ref，避免父组件每次渲染传入新函数时重复加载设置
   const onSettingsChangeRef = useRef(onSettingsChange)
@@ -60,6 +64,30 @@ export const LoreAISettingsPanel = ({
   useEffect(() => {
     void loadSettings()
   }, [])
+
+  /** 快速开关代理：保留地址与认证信息，只切换 enabled */
+  const handleProxyToggle = async (enabled: boolean): Promise<void> => {
+    if (!settings) return
+    setProxySaving(true)
+    try {
+      const result = await window.api.updateLoreAISettings({
+        type: 'save-proxy',
+        proxy: {
+          enabled,
+          mode: settings.proxy.mode,
+          url: settings.proxy.url,
+          username: settings.proxy.username
+        }
+      })
+      if (!result.success || !result.settings) {
+        message.error(result.error || '切换代理失败')
+        return
+      }
+      applySettings(result.settings)
+    } finally {
+      setProxySaving(false)
+    }
+  }
 
   /** 切换当前任务的默认配置并持久化 */
   const handleProfileChange = async (profileId: string): Promise<void> => {
@@ -147,6 +175,27 @@ export const LoreAISettingsPanel = ({
           : '添加配置后即可开始 AI 提取与补全'}
       </div>
 
+      {/* 网络代理：开关立即生效，配置弹窗里可测试与读取系统代理 */}
+      <div className='flex items-center justify-between gap-2'>
+        <div className='min-w-0'>
+          <div className='text-xs text-ai-text-strong'>网络代理</div>
+          <div className='truncate text-xs text-ai-muted'>
+            {describeProxySettings(settings.proxy)}
+          </div>
+        </div>
+        <div className='flex shrink-0 items-center gap-2'>
+          <Switch
+            size='small'
+            checked={settings.proxy.enabled}
+            loading={proxySaving}
+            onChange={(checked) => void handleProxyToggle(checked)}
+          />
+          <Button size='small' icon={<SettingOutlined />} onClick={() => setProxyOpen(true)}>
+            配置
+          </Button>
+        </div>
+      </div>
+
       <div className='flex items-center justify-between'>
         <span className='text-xs text-ai-muted'>提示词：{activePromptName}</span>
         <Button
@@ -182,6 +231,15 @@ export const LoreAISettingsPanel = ({
           open
           settings={settings}
           onClose={() => setPromptsOpen(false)}
+          onChanged={applySettings}
+        />
+      )}
+      {proxyOpen && (
+        <LoreAIProxyModal
+          open
+          proxy={settings.proxy}
+          targetUrl={activeProfile?.baseUrl}
+          onClose={() => setProxyOpen(false)}
           onChanged={applySettings}
         />
       )}

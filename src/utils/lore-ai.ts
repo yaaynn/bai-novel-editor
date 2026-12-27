@@ -60,13 +60,43 @@ export interface LoreAIPromptTask {
   defaultId: string
 }
 
-/** 完整 AI 设置（version 固定为 3） */
+/** 代理模式：跟随系统或使用自定义地址 */
+export type LoreAIProxyMode = 'system' | 'custom'
+
+/** 渲染层可见的代理设置（不包含密码明文） */
+export interface LoreAIProxySettings {
+  /** 总开关；关闭时始终直连，配置保留 */
+  enabled: boolean
+  mode: LoreAIProxyMode
+  /** 自定义代理地址，支持 http / https / socks5 */
+  url: string
+  /** 代理认证用户名 */
+  username: string
+  /** 是否已保存代理密码 */
+  hasPassword: boolean
+}
+
+/** 保存代理设置的输入 */
+export interface LoreAIProxyInput {
+  enabled: boolean
+  mode: LoreAIProxyMode
+  url: string
+  username?: string
+  /** 新密码；留空表示保持原密码 */
+  password?: string
+  /** 清除已保存的密码 */
+  clearPassword?: boolean
+}
+
+/** 完整 AI 设置（version 固定为 4） */
 export interface LoreAISettings {
-  version: 3
+  version: 4
   profiles: LoreAIProfile[]
   /** 每个任务默认使用的配置 id；null 表示未选择 */
   defaults: Record<LoreAITask, string | null>
   prompts: Record<LoreAITask, LoreAIPromptTask>
+  /** 全局网络代理 */
+  proxy: LoreAIProxySettings
 }
 
 /** 保存/更新配置的输入 */
@@ -105,6 +135,7 @@ export type LoreAISettingsMutation =
   | { type: 'save-prompt'; task: LoreAITask; prompt: LoreAIPromptInput }
   | { type: 'delete-prompt'; task: LoreAITask; versionId: string }
   | { type: 'set-default-prompt'; task: LoreAITask; versionId: string }
+  | { type: 'save-proxy'; proxy: LoreAIProxyInput }
 
 /** 保存设置的结果；成功后返回最新完整设置 */
 export interface LoreAISaveSettingsResult {
@@ -127,6 +158,35 @@ export interface LoreAIModelListResult {
   success: boolean
   error?: string
   models?: string[]
+}
+
+/** 测试代理连接的请求：可携带尚未保存的代理配置 */
+export interface LoreAIProxyTestRequest {
+  proxy: LoreAIProxyInput
+  /** 测试目标地址，默认使用轻量连通性地址 */
+  targetUrl?: string
+}
+
+/** 测试代理连接的结果 */
+export interface LoreAIProxyTestResult {
+  success: boolean
+  error?: string
+  /** HTTP 状态码；网络层失败时为空 */
+  status?: number
+  /** 请求耗时（毫秒） */
+  latencyMs?: number
+}
+
+/** 读取系统代理的结果 */
+export interface LoreAIProxyResolveResult {
+  success: boolean
+  /** 可直接填入自定义地址框的代理 URL */
+  proxyUrl?: string
+  /** 系统返回的原始代理字符串 */
+  raw?: string
+  /** 系统当前为直连 */
+  direct?: boolean
+  error?: string
 }
 
 /** AI 返回的设定候选 */

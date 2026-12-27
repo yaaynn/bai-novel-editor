@@ -18,9 +18,12 @@ import {
   completeLoreEntity,
   extractLoreCandidates,
   getLoreAISettings,
+  initializeAIProxy,
   listAIModels,
   resolveAIWritingToolConfirm,
+  resolveLoreAIProxyFromSystem,
   startAIWritingStream,
+  testLoreAIProxy,
   updateLoreAISettings
 } from './lore-ai'
 import {
@@ -49,6 +52,7 @@ import type {
   LoreAICompleteRequest,
   LoreAIExtractRequest,
   LoreAIModelListRequest,
+  LoreAIProxyTestRequest,
   LoreAISettingsMutation
 } from '../utils/lore-ai'
 import type { AIWritingStreamRequest, AIWritingToolConfirmRequest } from '../utils/ai-writing'
@@ -228,7 +232,7 @@ function createWindow(): void {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 // Some APIs can only be used after this event occurs.
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   // Set app user model id for windows
   // 与 electron-builder.yml 的 appId 保持一致，保证任务栏分组与通知身份正确
   electronApp.setAppUserModelId('com.yaaynn.bai-novel-editor')
@@ -251,6 +255,8 @@ app.whenReady().then(() => {
   // 插件协议与 IPC：必须在 app ready 后注册
   registerPluginProtocol()
   registerPluginIpc()
+  // AI 网络代理：在窗口创建前应用已保存的配置
+  await initializeAIProxy()
   // 在线更新：注册 IPC，打包环境启动后静默检查一次
   initializeUpdater()
 
@@ -635,6 +641,22 @@ function initialIpcMain(): void {
     channels.LORE_AI_LIST_MODELS,
     async (_, request: LoreAIModelListRequest) => {
       return await listAIModels(request)
+    }
+  )
+
+  // AI 代理：测试尚未保存的代理配置，不影响正在进行的请求
+  ipcMain.handle(
+    channels.LORE_AI_PROXY_TEST,
+    async (_, request: LoreAIProxyTestRequest) => {
+      return await testLoreAIProxy(request)
+    }
+  )
+
+  // AI 代理：读取系统代理并返回给界面，只填表单不保存
+  ipcMain.handle(
+    channels.LORE_AI_PROXY_RESOLVE,
+    async (_, targetUrl?: string) => {
+      return await resolveLoreAIProxyFromSystem(targetUrl)
     }
   )
 
