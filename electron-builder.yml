@@ -29,6 +29,8 @@ mac:
   # build 目录已被 gitignore，CI 中不存在，因此签名权限文件放在随仓库提交的 resources 下
   entitlements: resources/entitlements.mac.plist
   entitlementsInherit: resources/entitlements.mac.plist
+  # 本地自签名不需要 Apple 时间戳服务；逐个文件请求 TSA 会让打包耗时成倍增加
+  timestamp: none
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
     - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
