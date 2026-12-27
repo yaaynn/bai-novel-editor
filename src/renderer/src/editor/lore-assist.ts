@@ -15,7 +15,7 @@ import {
   type ViewUpdate
 } from '@codemirror/view'
 import type { LoreEntity, LoreType } from '../../../utils/lore'
-import { buildLoreMatchTerms } from '../utils/loreSearch'
+import { buildLoreMatchTerms, type LoreMatchTerm } from '../utils/loreSearch'
 import { loadLoreAvatar } from '../utils/loreAvatar'
 
 /** 写作辅助所需的设定数据 */
@@ -344,10 +344,23 @@ export function createLoreHighlightExtension(
   return [highlightPlugin, hoverExtension]
 }
 
+/** 候选命中方式优先级：名称 > 别名 > 全拼 > 首字母，数值越小越靠前 */
+const MATCH_KIND_PRIORITY: Record<LoreMatchTerm['kind'], number> = {
+  name: 0,
+  alias: 1,
+  pinyin: 2,
+  initials: 3
+}
+
+/** 拼音类命中在候选右侧额外标注；名称命中不标注，保持原有展示 */
+const MATCH_KIND_LABELS: Partial<Record<LoreMatchTerm['kind'], string>> = {
+  alias: '别名',
+  pinyin: '拼音',
+  initials: '首字母'
+}
+
 /** 创建自动完成扩展：按名称/别名/拼音前缀匹配设定条目 */
-export function createLoreAutocompleteExtension(
-  getData: () => LoreAssistData | null
-): Extension {
+export function createLoreAutocompleteExtension(getData: () => LoreAssistData | null): Extension {
   const source = (context: CompletionContext): CompletionResult | null => {
     const data = getData()
     if (!data || data.entities.length === 0) return null
@@ -392,29 +405,55 @@ export function createLoreAutocompleteExtension(
     // 没有匹配到最新输入时，只有手动触发（Ctrl+Space）才列出全部
     if (!prefix && !context.explicit) return null
 
-    const options: Completion[] = []
+    // 候选与最佳命中方式：同一方式内按名字长度排序，短名更容易被选中
+    const candidates: Array<{ option: Completion; kind: LoreMatchTerm['kind'] }> = []
     const seen = new Set<string>()
 
     for (const { entity, terms } of entries) {
       if (seen.has(entity.id)) continue
-      const matched = terms.some((term) => term.value.startsWith(prefix))
-      if (!matched) continue
+
+      // 取该条目命中的最高优先级方式（名称优先于拼音、首字母等）
+      let kind: LoreMatchTerm['kind'] | null = null
+      for (const term of terms) {
+        if (!term.value.startsWith(prefix)) continue
+        if (!kind || MATCH_KIND_PRIORITY[term.kind] < MATCH_KIND_PRIORITY[kind]) {
+          kind = term.kind
+        }
+      }
+      if (!kind) continue
       // 名称已经完整打出时不再重复提示
       if (prefix && entity.name.toLowerCase() === prefix) continue
+
       seen.add(entity.id)
       const type = data.types.find((item) => item.key === entity.type)
-      options.push({
-        label: entity.name,
-        detail: type?.label,
-        apply: entity.name
+      const kindLabel = MATCH_KIND_LABELS[kind]
+      candidates.push({
+        kind,
+        option: {
+          label: entity.name,
+          // 类型标签 + 命中方式，便于确认候选是拼音还是名称命中
+          detail: kindLabel ? `${type?.label ?? '未分类'} · ${kindLabel}` : type?.label,
+          apply: entity.name
+        }
       })
     }
 
-    if (options.length === 0) return null
+    if (candidates.length === 0) return null
+
+    // 名称命中优先，其次别名、全拼、首字母；同类型短名优先
+    candidates.sort(
+      (a, b) =>
+        MATCH_KIND_PRIORITY[a.kind] - MATCH_KIND_PRIORITY[b.kind] ||
+        a.option.label.length - b.option.label.length
+    )
+
     return {
       from: pos - prefix.length,
-      options,
-      validFor: /^[\w\u4e00-\u9fa5]*$/
+      options: candidates.map((candidate) => candidate.option),
+      // 名称/别名/全拼/首字母的匹配已在上面完成，这里必须关闭库自带的过滤：
+      // 否则输入 lmy 时会拿它去匹配候选 label（中文名），候选会被全部过滤掉。
+      // 关闭过滤后不能再给 validFor，否则续输入时行为不确定。
+      filter: false
     }
   }
 
