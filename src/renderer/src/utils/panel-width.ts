@@ -25,6 +25,7 @@ export function savePanelWidth(key: string, width: number): void {
 }
 
 /** 窗口内容区不足 720px 时，章节面板改用抽屉。 */
-export function shouldUseChapterDrawer(windowWidth: number): boolean {
-  return windowWidth < 720
+export function shouldUseChapterDrawer(windowWidth: number, editorWidth?: number): boolean {
+  if (windowWidth < 720) return true
+  return editorWidth !== undefined && editorWidth < 720
 }
