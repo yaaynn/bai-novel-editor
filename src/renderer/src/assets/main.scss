@@ -20,6 +20,31 @@
   /* 主编辑区标签栏紧贴下方编辑器，去掉 antd 默认的 16px 下边距 */
   > .ant-tabs-nav {
     margin-bottom: 0;
+    height: 44px;
+    background: color-mix(in oklab, var(--color-base-100) 96%, var(--color-base-200));
+    border-bottom: 1px solid var(--ne-editor-border);
+
+    .ant-tabs-tab {
+      height: 44px;
+      margin: 0 2px 0 0;
+      border: 0;
+      border-radius: 8px 8px 0 0;
+      background: transparent;
+      transition: color 160ms ease, background 160ms ease;
+
+      &:hover {
+        background: var(--ne-editor-primary-soft);
+      }
+    }
+
+    .ant-tabs-tab-active {
+      background: var(--ne-editor-primary-soft);
+
+      .ant-tabs-tab-btn {
+        color: var(--ne-editor-primary);
+        font-weight: 600;
+      }
+    }
   }
 
   .ant-tabs-body-holder {
@@ -38,6 +63,31 @@
   .ant-tabs-nav {
     margin-bottom: 4px;
   }
+}
+
+.ant-tree {
+  .ant-tree-treenode {
+    border-radius: 8px;
+    transition: background 140ms ease, color 140ms ease;
+
+    &:hover {
+      background: var(--ne-editor-primary-soft);
+    }
+  }
+
+  .ant-tree-node-selected {
+    background: var(--ne-editor-primary-soft) !important;
+  }
+}
+
+.ne-empty-state {
+  background:
+    radial-gradient(circle at 50% 42%, var(--ne-editor-primary-soft), transparent 24%);
+}
+
+[data-theme='dark'] .ant-tree,
+[data-theme='dark'] .ant-drawer {
+  color: var(--color-base-content);
 }
 
 /*

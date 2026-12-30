@@ -325,7 +325,10 @@ function App(): JSX.Element {
   // 启动时检查上次工作区，显示加载态避免闪一下选择页
   if (isInitializing) {
     return (
-      <div className='h-screen w-screen flex flex-col items-center justify-center gap-3 bg-base-200'>
+      <div
+        data-testid='app-loading'
+        className='h-screen w-screen flex flex-col items-center justify-center gap-3 bg-base-200'
+      >
         <span className='loading loading-spinner loading-lg text-primary' />
         <div className='text-sm text-base-content/60'>正在打开上次的工作区…</div>
       </div>
@@ -351,7 +354,10 @@ function App(): JSX.Element {
 
   return (
     <LoreProvider workspacePath={workspacePath}>
-      <div className={'h-screen w-screen relative bg-base-100 text-base-content'}>
+      <div
+        data-testid='app-shell'
+        className={'h-screen w-screen relative overflow-hidden bg-base-100 text-base-content'}
+      >
       {!useNativeMenu && (
         <div className={'w-full'}>
           <TopMenu menuItems={menus} onMenuClick={handleMenuClick} />

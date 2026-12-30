@@ -10,7 +10,8 @@ import {
   ThunderboltOutlined,
   TeamOutlined,
   FileTextOutlined,
-  BookOutlined
+  BookOutlined,
+  ReloadOutlined
 } from '@ant-design/icons'
 import Tree from 'antd/es/tree/Tree'
 import { JSX, useEffect, useState } from 'react'
@@ -550,7 +551,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </ContextMenu>
 
       {/* 工作区头部 */}
-      <div className='pl-2 pr-1 py-1 border-b border-base-300 bg-base-200 flex items-center justify-between gap-1 shrink-0'>
+      <div className='h-12 pl-3 pr-2 border-b border-base-300 bg-base-200/70 flex items-center justify-between gap-2 shrink-0'>
         <div className='flex min-w-0 items-center overflow-hidden'>
           <span className='font-semibold text-base-content shrink-0'>资源管理器</span>
           {props.workspacePath && (
@@ -565,6 +566,18 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         <div className='flex shrink-0 items-center'>
           {/* macOS 没有顶部菜单，主题切换放在资源管理器头部 */}
           <ThemeToggle />
+          {props.onRefresh && (
+            <Tooltip title='刷新资源'>
+              <button
+                type='button'
+                className='btn btn-ghost btn-sm btn-circle text-base-content/60'
+                aria-label='刷新资源'
+                onClick={() => props.onRefresh?.()}
+              >
+                <ReloadOutlined />
+              </button>
+            </Tooltip>
+          )}
           <Tooltip title='切换工作区'>
             <SwapOutlined
               className='mr-1 cursor-pointer text-base-content/60 hover:text-primary transition-colors'

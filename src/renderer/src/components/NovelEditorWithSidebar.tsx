@@ -9,7 +9,7 @@ import {
   useCallback,
   type Key
 } from 'react'
-import { Input, Button, Empty, Tree, Dropdown, Modal, Select, Splitter, message } from 'antd'
+import { Input, Button, Empty, Tree, Dropdown, Modal, Select, Splitter, Drawer, message } from 'antd'
 import {
   SettingOutlined,
   SearchOutlined,
@@ -20,7 +20,8 @@ import {
   ExportOutlined,
   MoreOutlined,
   ApartmentOutlined,
-  ProfileOutlined
+  ProfileOutlined,
+  MenuOutlined
 } from '@ant-design/icons'
 import type { TreeDataNode, MenuProps, TreeProps } from 'antd'
 import { ChapterInfo, ChapterFile, VolumeInfo, getFlatChapterList } from '../types/novel'
@@ -98,6 +99,9 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   const [outlineVolumeId, setOutlineVolumeId] = useState<string | null>(null)
   // 分栏容器宽度：用于窗口变窄时限制章节面板的最大宽度
   const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
+  // 内容区低于 720px 时收起章节树，并用抽屉承载原有面板
+  const [chapterDrawerOpen, setChapterDrawerOpen] = useState(false)
+  const narrowLayout = containerWidth !== null && containerWidth < 720
   // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
   const maxSidebarWidth =
     containerWidth === null
@@ -151,6 +155,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   // 实际切换章节（不做未保存检查）
   const doSelectChapter = (chapter: ChapterInfo): void => {
     setSelectedChapterId(chapter.id)
+    setChapterDrawerOpen(false)
     props.onChapterSelect(chapter)
   }
 
@@ -741,6 +746,96 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
 
   const treeData = buildTreeData()
 
+  const sidebarContent = (
+    <div className='flex h-full flex-col border-r border-base-300 bg-base-100'>
+      <div className='p-2 border-b border-base-300 flex flex-wrap items-center gap-2'>
+        <Button
+          size='small'
+          icon={<SettingOutlined />}
+          onClick={() => props.onOpenSettings?.()}
+        >
+          设置
+        </Button>
+        <Button size='small' icon={<PlusOutlined />} onClick={handleQuickAddChapter}>
+          新建章节
+        </Button>
+        <Button size='small' type='text' onClick={() => openDialog({ type: 'newVolume' }, '新卷')}>
+          新建卷
+        </Button>
+        <Button
+          size='small'
+          icon={<ApartmentOutlined />}
+          onClick={() => props.onOpenRelations?.(selectedChapterId)}
+        >
+          关系图
+        </Button>
+        <Button
+          size='small'
+          icon={<ProfileOutlined />}
+          onClick={() => {
+            setOutlineVolumeId(null)
+            setOutlineOpen(true)
+          }}
+        >
+          大纲
+        </Button>
+        <Dropdown
+          trigger={['click']}
+          menu={{
+            items: [
+              { key: 'md', label: '导出为 Markdown' },
+              { key: 'txt', label: '导出为 TXT' },
+              { key: 'docx', label: '导出为 DOCX' }
+            ],
+            onClick: ({ key }) => {
+              void handleExport(key as ExportFormat)
+            }
+          }}
+        >
+          <Button size='small' icon={<ExportOutlined />} loading={exporting}>
+            导出
+          </Button>
+        </Dropdown>
+      </div>
+
+      <div className='p-2 border-b border-base-300'>
+        <Input
+          placeholder='搜索章节...'
+          prefix={<SearchOutlined className='text-base-content/50' />}
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
+          allowClear
+        />
+      </div>
+
+      <div className='flex-1 overflow-auto p-2'>
+        {props.chapterData.volumes.length === 0 ? (
+          <Empty
+            description='暂无章节，点击上方“新建卷”开始'
+            className='mt-8'
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+          />
+        ) : (
+          <Tree
+            blockNode
+            treeData={treeData}
+            selectedKeys={selectedChapterId ? [selectedChapterId] : []}
+            expandedKeys={expandedVolumeKeys}
+            onSelect={handleTreeSelect}
+            draggable={searchText.trim() ? false : { icon: false }}
+            onDrop={handleTreeDrop}
+            onExpand={(keys) => setExpandedVolumeKeys(keys.map(String))}
+            className='w-full'
+          />
+        )}
+      </div>
+
+      <div className='p-2 border-t border-base-300 text-xs text-base-content/60 text-center'>
+        {getFlatChapterList(props.chapterData).length} 个章节 / {props.chapterData.volumes.length} 卷
+      </div>
+    </div>
+  )
+
   // 弹窗标题
   const dialogTitle =
     dialog?.type === 'newVolume'
@@ -767,6 +862,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         }
       >
         <Splitter.Panel
+          style={narrowLayout ? { display: 'none' } : undefined}
           defaultSize={loadPanelWidth(
             LocalStorageKeys.NOVEL_SIDEBAR_WIDTH,
             SIDEBAR_DEFAULT_WIDTH,
@@ -776,108 +872,22 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
           min={SIDEBAR_MIN_WIDTH}
           max={maxSidebarWidth}
         >
-          {/* 左侧卷/章节列表 */}
-          <div className='flex h-full flex-col border-r border-base-300 bg-base-100'>
-        {/* 顶部按钮区 */}
-        <div className='p-2 border-b border-base-300 flex flex-wrap items-center gap-2'>
-          <Button
-            size='small'
-            icon={<SettingOutlined />}
-            onClick={() => props.onOpenSettings?.()}
-          >
-            设置
-          </Button>
-          <Button size='small' icon={<PlusOutlined />} onClick={handleQuickAddChapter}>
-            新建章节
-          </Button>
-          <Button size='small' type='text' onClick={() => openDialog({ type: 'newVolume' }, '新卷')}>
-            新建卷
-          </Button>
-          {/* 关系图：打开本书独立的角色/场景/装备关系图 */}
-          <Button
-            size='small'
-            icon={<ApartmentOutlined />}
-            onClick={() => props.onOpenRelations?.(selectedChapterId)}
-          >
-            关系图
-          </Button>
-          {/* 大纲：查看全书总大纲与各卷独立大纲 */}
-          <Button
-            size='small'
-            icon={<ProfileOutlined />}
-            onClick={() => {
-              setOutlineVolumeId(null)
-              setOutlineOpen(true)
-            }}
-          >
-            大纲
-          </Button>
-          {/* 导出：整本小说按卷/章顺序合并 */}
-          <Dropdown
-            trigger={['click']}
-            menu={{
-              items: [
-                { key: 'md', label: '导出为 Markdown' },
-                { key: 'txt', label: '导出为 TXT' },
-                { key: 'docx', label: '导出为 DOCX' }
-              ],
-              onClick: ({ key }) => {
-                void handleExport(key as ExportFormat)
-              }
-            }}
-          >
-            <Button size='small' icon={<ExportOutlined />} loading={exporting}>
-              导出
-            </Button>
-          </Dropdown>
-        </div>
-
-        {/* 搜索框 */}
-        <div className='p-2 border-b border-base-300'>
-          <Input
-            placeholder='搜索章节...'
-            prefix={<SearchOutlined className='text-base-content/50' />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            allowClear
-          />
-        </div>
-
-        {/* 章节树 */}
-        <div className='flex-1 overflow-auto p-2'>
-          {props.chapterData.volumes.length === 0 ? (
-            <Empty
-              description='暂无章节，点击上方“新建卷”开始'
-              className='mt-8'
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          ) : (
-            <Tree
-              blockNode
-              treeData={treeData}
-              selectedKeys={selectedChapterId ? [selectedChapterId] : []}
-              // 受控展开状态：点击卷名或箭头都能切换
-              expandedKeys={expandedVolumeKeys}
-              onSelect={handleTreeSelect}
-              // 搜索时禁用拖拽，避免过滤后的节点位置与真实顺序不一致
-              draggable={searchText.trim() ? false : { icon: false }}
-              onDrop={handleTreeDrop}
-              onExpand={(keys) => setExpandedVolumeKeys(keys.map(String))}
-              className='w-full'
-            />
-          )}
-        </div>
-
-        {/* 统计信息 */}
-        <div className='p-2 border-t border-base-300 text-xs text-base-content/60 text-center'>
-          {getFlatChapterList(props.chapterData).length} 个章节 / {props.chapterData.volumes.length} 卷
-        </div>
-          </div>
+          {sidebarContent}
         </Splitter.Panel>
 
         <Splitter.Panel>
           {/* 右侧编辑区 */}
-          <div className='h-full overflow-hidden'>
+          <div className='relative h-full overflow-hidden'>
+            {narrowLayout && (
+              <Button
+                className='absolute left-3 top-3 z-20'
+                size='small'
+                icon={<MenuOutlined />}
+                onClick={() => setChapterDrawerOpen(true)}
+              >
+                章节
+              </Button>
+            )}
             {currentChapter ? (
               <NovelEditor
                 ref={editorRef}
@@ -898,6 +908,17 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
           </div>
         </Splitter.Panel>
       </Splitter>
+
+      <Drawer
+        title='章节'
+        placement='left'
+        open={narrowLayout && chapterDrawerOpen}
+        onClose={() => setChapterDrawerOpen(false)}
+        width={360}
+        styles={{ body: { padding: 0 } }}
+      >
+        {sidebarContent}
+      </Drawer>
 
       {/* 大纲抽屉：编辑全书总大纲与各卷独立大纲 */}
       <NovelOutlineDrawer

@@ -1278,8 +1278,15 @@ export const MainEditWindow = (): JSX.Element => {
             }))}
           />
         ) : (
-          <div className='h-full flex items-center justify-center text-gray-400'>
-            <Empty description='从左侧资源管理器打开文件开始编辑' />
+          <div className='ne-empty-state h-full flex items-center justify-center'>
+            <Empty
+              description={
+                <div className='text-center'>
+                  <div className='mb-1 font-semibold text-base-content/70'>开始创作</div>
+                  <div className='text-sm text-base-content/45'>从左侧资源管理器打开文件开始编辑</div>
+                </div>
+              }
+            />
           </div>
         )}
       </div>
