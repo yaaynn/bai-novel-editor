@@ -113,6 +113,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       setNarrowLayout(nextNarrow)
       if (!nextNarrow) setChapterDrawerOpen(false)
     }
+    handleResize()
     window.addEventListener('resize', handleResize)
     return () => window.removeEventListener('resize', handleResize)
   }, [containerWidth])
