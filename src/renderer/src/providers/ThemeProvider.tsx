@@ -18,8 +18,11 @@ export const ThemeProvider = ({ children }: ThemeProviderProps): JSX.Element => 
       theme={{
         algorithm: current === 'dark' ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
-          // 使用与 DaisyUI 主色接近的靛蓝，避免 antd 按钮保持默认蓝色
-          colorPrimary: '#4f46e5'
+          colorPrimary: current === 'dark' ? '#818cf8' : '#6366f1',
+          colorBgContainer: current === 'dark' ? '#1f2937' : '#ffffff',
+          colorBgElevated: current === 'dark' ? '#1f2937' : '#ffffff',
+          colorBorder: current === 'dark' ? 'rgba(148, 163, 184, 0.18)' : '#e2e8f0',
+          borderRadius: 10
         }
       }}
     >

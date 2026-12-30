@@ -1,4 +1,4 @@
-import { _electron as electron, expect, test } from '@playwright/test'
+import { _electron as electron, expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -27,6 +27,18 @@ async function launchApp(
   })
 }
 
+/** 选择应用渲染窗口，跳过 Electron DevTools 等辅助窗口。 */
+async function getAppWindow(
+  app: Awaited<ReturnType<typeof electron.launch>>
+): Promise<Page> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const appWindow = app.windows().find((window) => window.url().startsWith('file:'))
+    if (appWindow) return appWindow
+    await new Promise((resolve) => setTimeout(resolve, 50))
+  }
+  throw new Error('未找到 Electron 应用渲染窗口')
+}
+
 /**
  * 强制退出应用。
  * 应用对窗口关闭有“未保存内容”保护，直接 app.close() 会被拦截导致超时；
@@ -49,13 +61,32 @@ test.afterAll(() => {
 test('启动后退出加载态并显示工作区选择页', async () => {
   const app = await launchApp(createUserDataDir('novel-editor-e2e-'))
   try {
-    const window = await app.firstWindow()
+    const window = await getAppWindow(app)
     await window.waitForLoadState('domcontentloaded')
 
     // 初始化结束后不应停留在“正在打开上次的工作区”加载页
     await expect(window.getByText('正在打开上次的工作区…')).toBeHidden()
     await expect(window.getByText('选择一个文件夹作为您的工作区')).toBeVisible()
     await expect(window.getByRole('button', { name: '选择工作区' })).toBeVisible()
+  } finally {
+    await closeApp(app)
+  }
+})
+
+test('工作区选择页可以切换明暗主题', async () => {
+  const app = await launchApp(createUserDataDir('novel-editor-theme-e2e-'))
+  try {
+    const window = await getAppWindow(app)
+    await window.waitForLoadState('domcontentloaded')
+    await expect(window.getByTestId('workspace-selector')).toBeVisible()
+    await expect(window.getByRole('button', { name: '选择工作区' })).toBeVisible()
+
+    const before = await window.locator('html').getAttribute('data-theme')
+    await window.getByRole('button', { name: /切换到(浅色|深色)主题/ }).click()
+    const after = await window.locator('html').getAttribute('data-theme')
+
+    expect(after).not.toBe(before)
+    expect(after === 'light' || after === 'dark').toBe(true)
   } finally {
     await closeApp(app)
   }
@@ -68,7 +99,7 @@ test('历史文件不可写时回退到选择页而不是卡死', async () => {
 
   const app = await launchApp(userDataDir)
   try {
-    const window = await app.firstWindow()
+    const window = await getAppWindow(app)
     await window.waitForLoadState('domcontentloaded')
 
     // 写入失败应被降级处理：退出加载态、提示并展示选择页

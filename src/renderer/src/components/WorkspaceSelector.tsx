@@ -32,47 +32,62 @@ export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element =>
   }
 
   return (
-    <div className='relative flex min-h-screen w-screen items-center justify-center bg-base-200 px-4'>
+    <div
+      data-testid='workspace-selector'
+      className='relative flex min-h-screen w-screen items-center justify-center overflow-hidden bg-base-200 px-5'
+    >
+      <div className='absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(99,102,241,0.10),transparent_28%),radial-gradient(circle_at_82%_78%,rgba(14,165,233,0.08),transparent_24%)]' />
       {/* 欢迎页也提供主题切换，避免进入工作区前无法切换 */}
-      <div className='absolute right-4 top-4'>
+      <div className='absolute right-5 top-5 z-10'>
         <ThemeToggle />
       </div>
 
-      <div className='card w-[560px] max-w-full bg-base-100 shadow-xl'>
-        <div className='card-body items-center px-8 py-8 text-center'>
-          <div className='mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-primary/10 text-primary'>
-            <FolderOpenOutlined className='text-3xl' />
-          </div>
-          <h1 className='text-2xl font-bold text-base-content'>小说编辑器</h1>
-          <p className='mt-1 text-sm text-base-content/60'>选择一个文件夹作为您的工作区</p>
-
-          <button
-            type='button'
-            className='btn btn-primary btn-lg mt-3'
-            disabled={props.isLoading}
-            onClick={handleSelectWorkspace}
-          >
-            {props.isLoading ? (
-              <span className='loading loading-spinner loading-sm' />
-            ) : (
-              <FolderOpenOutlined />
-            )}
-            选择工作区
-          </button>
-
-          {/* 最近打开的工作区历史 */}
-          <div className='mt-6 w-full border-t border-base-300 pt-4'>
-            <WorkspaceHistoryList
-              history={props.history}
-              onOpen={props.onOpenHistory}
-              onRemove={props.onRemoveHistory}
-              onClear={props.onClearHistory}
-            />
+      <div className='relative z-[1] w-[720px] max-w-full overflow-hidden rounded-[24px] border border-base-300 bg-base-100 shadow-[var(--ne-editor-shadow)]'>
+        <div className='grid min-h-[440px] md:grid-cols-[250px_1fr]'>
+          <div className='flex flex-col justify-between border-b border-base-300 bg-base-200/70 p-7 md:border-b-0 md:border-r'>
+            <div>
+              <div className='mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-content shadow-lg shadow-primary/20'>
+                <FolderOpenOutlined className='text-2xl' />
+              </div>
+              <h1 className='text-2xl font-bold tracking-tight text-base-content'>小说编辑器</h1>
+              <p className='mt-2 text-sm leading-6 text-base-content/60'>
+                一个安静的写作工作台，专注章节、人物与故事世界。
+              </p>
+            </div>
+            <p className='hidden text-xs leading-5 text-base-content/45 md:block'>
+              工作区只是本地文件夹，不会上传或改变原始内容。
+            </p>
           </div>
 
-          <p className='mt-4 text-xs text-base-content/50'>
-            提示：在弹出的窗口中可以点击「新建文件夹」按钮创建新目录
-          </p>
+          <div className='flex min-w-0 flex-col p-6 md:p-7'>
+            <p className='mb-3 text-sm font-semibold text-base-content'>选择工作区</p>
+            <button
+              type='button'
+              aria-label='选择工作区'
+              className='btn btn-primary h-12 w-full justify-start gap-3 rounded-xl px-4 text-left shadow-md shadow-primary/15'
+              disabled={props.isLoading}
+              onClick={handleSelectWorkspace}
+            >
+              {props.isLoading ? (
+                <span className='loading loading-spinner loading-sm' />
+              ) : (
+                <FolderOpenOutlined className='text-lg' />
+              )}
+              <span className='flex-1'>选择一个文件夹作为您的工作区</span>
+            </button>
+            <p className='mt-2 text-xs text-base-content/45'>
+              可在弹窗中创建新文件夹
+            </p>
+
+            <div className='mt-5 min-h-0 flex-1 border-t border-base-300 pt-4'>
+              <WorkspaceHistoryList
+                history={props.history}
+                onOpen={props.onOpenHistory}
+                onRemove={props.onRemoveHistory}
+                onClear={props.onClearHistory}
+              />
+            </div>
+          </div>
         </div>
       </div>
     </div>

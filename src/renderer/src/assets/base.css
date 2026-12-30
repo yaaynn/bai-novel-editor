@@ -29,6 +29,26 @@
   --color-ai-danger: #dc2626;
 }
 
+:root {
+  --ne-editor-primary: #6366f1;
+  --ne-editor-primary-soft: #eef2ff;
+  --ne-editor-surface: #f8fafc;
+  --ne-editor-surface-strong: #ffffff;
+  --ne-editor-border: #e2e8f0;
+  --ne-editor-muted: #64748b;
+  --ne-editor-shadow: 0 18px 45px rgba(15, 23, 42, 0.08);
+}
+
+[data-theme='dark'] {
+  --ne-editor-primary: #818cf8;
+  --ne-editor-primary-soft: rgba(129, 140, 248, 0.12);
+  --ne-editor-surface: #111827;
+  --ne-editor-surface-strong: #1f2937;
+  --ne-editor-border: rgba(148, 163, 184, 0.16);
+  --ne-editor-muted: #94a3b8;
+  --ne-editor-shadow: 0 18px 45px rgba(0, 0, 0, 0.28);
+}
+
 /*
  * 目录树的卷图标：根据节点展开状态切换文件夹开合。
  * antd Tree 在仅变化展开状态时会复用节点标题与图标，
