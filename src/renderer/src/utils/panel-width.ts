@@ -23,3 +23,8 @@ export function savePanelWidth(key: string, width: number): void {
     // 本地存储不可用不影响拖拽本身
   }
 }
+
+/** 窗口内容区不足 720px 时，章节面板改用抽屉。 */
+export function shouldUseChapterDrawer(windowWidth: number): boolean {
+  return windowWidth < 720
+}

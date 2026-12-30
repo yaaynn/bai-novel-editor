@@ -31,6 +31,7 @@
 
 :root {
   --ne-editor-primary: #6366f1;
+  --ne-editor-primary-strong: #4338ca;
   --ne-editor-primary-soft: #eef2ff;
   --ne-editor-surface: #f8fafc;
   --ne-editor-surface-strong: #ffffff;
@@ -41,6 +42,7 @@
 
 [data-theme='dark'] {
   --ne-editor-primary: #818cf8;
+  --ne-editor-primary-strong: #c7d2fe;
   --ne-editor-primary-soft: rgba(129, 140, 248, 0.12);
   --ne-editor-surface: #111827;
   --ne-editor-surface-strong: #1f2937;

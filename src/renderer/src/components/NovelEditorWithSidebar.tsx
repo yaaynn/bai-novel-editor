@@ -29,7 +29,7 @@ import type { ExportFormat } from '../../../utils/novel-export'
 import { NovelEditor, NovelEditorHandle } from './NovelEditor'
 import { NovelOutlineDrawer } from './NovelOutlineDrawer'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
-import { loadPanelWidth, savePanelWidth } from '../utils/panel-width'
+import { loadPanelWidth, savePanelWidth, shouldUseChapterDrawer } from '../utils/panel-width'
 import { useContainerWidth } from '../hooks/use-container-width'
 
 /** 章节面板的默认、最小与最大宽度（像素） */
@@ -99,9 +99,21 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   const [outlineVolumeId, setOutlineVolumeId] = useState<string | null>(null)
   // 分栏容器宽度：用于窗口变窄时限制章节面板的最大宽度
   const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
-  // 内容区低于 720px 时收起章节树，并用抽屉承载原有面板
+  // 窗口内容区低于 720px 时收起章节树，并用抽屉承载原有面板
   const [chapterDrawerOpen, setChapterDrawerOpen] = useState(false)
-  const narrowLayout = containerWidth !== null && containerWidth < 720
+  const [narrowLayout, setNarrowLayout] = useState(() =>
+    typeof window === 'undefined' ? false : shouldUseChapterDrawer(window.innerWidth)
+  )
+
+  useEffect(() => {
+    const handleResize = (): void => {
+      const nextNarrow = shouldUseChapterDrawer(window.innerWidth)
+      setNarrowLayout(nextNarrow)
+      if (!nextNarrow) setChapterDrawerOpen(false)
+    }
+    window.addEventListener('resize', handleResize)
+    return () => window.removeEventListener('resize', handleResize)
+  }, [])
   // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
   const maxSidebarWidth =
     containerWidth === null
@@ -765,7 +777,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         <Button
           size='small'
           icon={<ApartmentOutlined />}
-          onClick={() => props.onOpenRelations?.(selectedChapterId)}
+          onClick={() => {
+            setChapterDrawerOpen(false)
+            props.onOpenRelations?.(selectedChapterId)
+          }}
         >
           关系图
         </Button>
@@ -848,66 +863,69 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             ? '重命名章节'
             : ''
 
+  const editorContent = (
+    <div className='h-full overflow-hidden'>
+      {currentChapter ? (
+        <NovelEditor
+          ref={editorRef}
+          novelPath={props.novelPath}
+          chapterInfo={currentChapter}
+          chapterVolumes={props.chapterData.volumes}
+          overallOutline={props.chapterData.outline}
+          initialContent={props.loadedContents.get(currentChapter.id)}
+          onSave={(content) => props.onSaveChapter(currentChapter.id, content)}
+          onContentChange={() => {}}
+          onDirtyChange={props.onDirtyChange}
+        />
+      ) : (
+        <div className='h-full flex items-center justify-center text-base-content/50'>
+          <Empty description='从左侧选择章节开始编辑' />
+        </div>
+      )}
+    </div>
+  )
+
   return (
     <div
       ref={splitterRef}
       className='h-full min-w-0 bg-base-200'
       style={{ height: '100%', overflow: 'hidden' }}
     >
-      {/* 左右分栏：拖拽中间分隔条调整章节面板宽度 */}
-      <Splitter
-        className='h-full'
-        onResizeEnd={(sizes) =>
-          savePanelWidth(LocalStorageKeys.NOVEL_SIDEBAR_WIDTH, sizes[0])
-        }
-      >
-        <Splitter.Panel
-          style={narrowLayout ? { display: 'none' } : undefined}
-          defaultSize={loadPanelWidth(
-            LocalStorageKeys.NOVEL_SIDEBAR_WIDTH,
-            SIDEBAR_DEFAULT_WIDTH,
-            SIDEBAR_MIN_WIDTH,
-            SIDEBAR_MAX_WIDTH
-          )}
-          min={SIDEBAR_MIN_WIDTH}
-          max={maxSidebarWidth}
-        >
-          {sidebarContent}
-        </Splitter.Panel>
-
-        <Splitter.Panel>
-          {/* 右侧编辑区 */}
-          <div className='relative h-full overflow-hidden'>
-            {narrowLayout && (
-              <Button
-                className='absolute left-3 top-3 z-20'
-                size='small'
-                icon={<MenuOutlined />}
-                onClick={() => setChapterDrawerOpen(true)}
-              >
-                章节
-              </Button>
-            )}
-            {currentChapter ? (
-              <NovelEditor
-                ref={editorRef}
-                novelPath={props.novelPath}
-                chapterInfo={currentChapter}
-                chapterVolumes={props.chapterData.volumes}
-                overallOutline={props.chapterData.outline}
-                initialContent={props.loadedContents.get(currentChapter.id)}
-                onSave={(content) => props.onSaveChapter(currentChapter.id, content)}
-                onContentChange={() => {}}
-                onDirtyChange={props.onDirtyChange}
-              />
-            ) : (
-              <div className='h-full flex items-center justify-center text-base-content/50'>
-                <Empty description='从左侧选择章节开始编辑' />
-              </div>
-            )}
+      {narrowLayout ? (
+        <div className='h-full flex flex-col'>
+          <div className='h-11 shrink-0 border-b border-base-300 bg-base-100 px-3 flex items-center'>
+            <Button
+              size='small'
+              icon={<MenuOutlined />}
+              onClick={() => setChapterDrawerOpen(true)}
+            >
+              章节
+            </Button>
           </div>
-        </Splitter.Panel>
-      </Splitter>
+          <div className='flex-1 min-h-0'>{editorContent}</div>
+        </div>
+      ) : (
+        <Splitter
+          className='h-full'
+          onResizeEnd={(sizes) =>
+            savePanelWidth(LocalStorageKeys.NOVEL_SIDEBAR_WIDTH, sizes[0])
+          }
+        >
+          <Splitter.Panel
+            defaultSize={loadPanelWidth(
+              LocalStorageKeys.NOVEL_SIDEBAR_WIDTH,
+              SIDEBAR_DEFAULT_WIDTH,
+              SIDEBAR_MIN_WIDTH,
+              SIDEBAR_MAX_WIDTH
+            )}
+            min={SIDEBAR_MIN_WIDTH}
+            max={maxSidebarWidth}
+          >
+            {sidebarContent}
+          </Splitter.Panel>
+          <Splitter.Panel>{editorContent}</Splitter.Panel>
+        </Splitter>
+      )}
 
       <Drawer
         title='章节'
