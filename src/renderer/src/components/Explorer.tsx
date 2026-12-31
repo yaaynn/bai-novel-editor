@@ -529,7 +529,10 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   return (
-    <div className={'w-full h-full relative box-border mb-1 flex flex-col'}>
+    <div
+      data-testid='resource-explorer'
+      className='h-full w-full relative box-border flex flex-col bg-base-100'
+    >
       {/* 右键菜单 */}
       <ContextMenu
         visible={contextMenu.visible}
@@ -551,7 +554,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </ContextMenu>
 
       {/* 工作区头部 */}
-      <div className='h-12 pl-3 pr-2 border-b border-base-300 bg-base-200/70 flex items-center justify-between gap-2 shrink-0'>
+      <div className='h-11 pl-3 pr-2 border-b border-base-300 bg-base-100 flex items-center justify-between gap-2 shrink-0'>
         <div className='flex min-w-0 items-center overflow-hidden'>
           <span className='font-semibold text-base-content shrink-0'>资源管理器</span>
           {props.workspacePath && (
@@ -588,7 +591,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </div>
 
       {/* 设定类型入口：只保留可点击进入设定库的类型，不再展示小说/文件夹图例 */}
-      <div className='px-2 py-1 border-b border-base-300 bg-base-100 flex flex-wrap gap-2 text-xs shrink-0'>
+      <div className='px-2 py-1.5 border-b border-base-300 bg-base-200/40 flex flex-wrap gap-1 text-xs shrink-0'>
         {Object.entries(FILE_TYPES).map(([type, config]) => {
           const loreType = LORE_TYPE_BY_FILE_TYPE[type as FileType]
           // 小说类型没有对应的设定库分类，不再作为入口展示
@@ -597,7 +600,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
             <Tooltip key={type} title={`打开设定库 · ${config.label}`}>
               <button
                 type='button'
-                className='flex items-center gap-1 px-1 -mx-0.5 rounded text-base-content/70 hover:bg-base-200 transition-colors'
+                className='flex h-7 items-center gap-1.5 rounded-md px-2 text-base-content/60 hover:bg-base-100 hover:text-primary hover:shadow-sm transition-all'
                 onClick={() => core.bus.emit('lore:open', { type: loreType })}
               >
                 <span style={{ color: config.color }}>{config.icon}</span>
@@ -611,7 +614,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       {/* 文件树：使用 flex 自适应剩余高度，图例换行时自动下移，避免遮挡 */}
       <div className={'flex-1 min-h-0 box-border pt-1 pb-1 overflow-auto'}>
         {!props.fileTreeDataNode || props.fileTreeDataNode.length == 0 ? (
-          <div className={'h-full w-full flex justify-center items-center bg-gray-100'}>
+          <div className='h-full w-full flex justify-center items-center bg-base-100'>
             <Spin indicator={<LoadingOutlined spin />} size='large' />
           </div>
         ) : (

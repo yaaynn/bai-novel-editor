@@ -46,7 +46,8 @@ export const TopMenu = (props: TopMenuProps): JSX.Element => {
 
   return (
     <div
-      className='navbar min-h-12 px-3 bg-base-100/95 border-b border-base-300 select-none backdrop-blur'
+      data-testid='top-menu'
+      className='navbar h-11 min-h-11 px-3 bg-base-100/95 border-b border-base-300 select-none backdrop-blur'
       data-current={props.current ?? ''}
     >
       <div className='flex flex-1 items-center gap-1'>

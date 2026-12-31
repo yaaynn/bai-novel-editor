@@ -356,13 +356,14 @@ function App(): JSX.Element {
     <LoreProvider workspacePath={workspacePath}>
       <div
         data-testid='app-shell'
-        className={'h-screen w-screen relative overflow-hidden bg-base-100 text-base-content'}
+        className='h-screen w-screen relative flex flex-col overflow-hidden bg-base-100 text-base-content'
       >
       {!useNativeMenu && (
         <div className={'w-full'}>
           <TopMenu menuItems={menus} onMenuClick={handleMenuClick} />
         </div>
       )}
+      <div className='min-h-0 flex-1'>
       <Allotment minSize={100}>
         {/*顶部菜单*/}
         <Allotment.Pane preferredSize={300} className={'h-full'}>
@@ -402,6 +403,7 @@ function App(): JSX.Element {
           </Allotment.Pane>
         </Allotment>
       </Allotment>
+      </div>
 
       {/* 小说设置弹窗 */}
       <NovelSettings

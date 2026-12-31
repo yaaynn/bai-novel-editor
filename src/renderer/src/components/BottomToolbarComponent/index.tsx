@@ -125,6 +125,7 @@ export const BottomToolbarComponent = (props: BottomToolbarProps): JSX.Element =
     <>
       {contextHolder}
       <Tabs
+        data-testid='bottom-toolbar'
         className={'ants-tabs-content-full w-full h-full'}
         activeKey={activeKey}
         items={tabItems}

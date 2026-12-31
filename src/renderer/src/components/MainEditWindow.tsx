@@ -1285,7 +1285,7 @@ export const MainEditWindow = (): JSX.Element => {
   }
 
   return (
-    <div className='h-full w-full flex'>
+    <div data-testid='main-edit-window' className='h-full w-full flex bg-base-200/25'>
       {/* 主编辑区 */}
       <div className='flex-1 flex flex-col'>
         {tabs.length > 0 ? (
