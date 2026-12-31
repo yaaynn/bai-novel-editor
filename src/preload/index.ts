@@ -5,6 +5,21 @@ import { channels } from '../utils/channels'
 import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
 import type { WorkspaceState } from '../utils/workspace'
 import type { EditorSettings } from '../utils/editor-settings'
+import type { AppSettings } from '../utils/app-settings'
+
+/** Local Font Access API 的字体条目（Chromium queryLocalFonts 返回项） */
+interface LocalFontData {
+  fullName?: string
+  family?: string
+  postscriptName?: string
+}
+
+// FontData 可能不在当前 TS lib 中：按结构声明全局类型，供 queryLocalFonts 直接调用
+declare global {
+  interface Window {
+    queryLocalFonts?: () => Promise<unknown[]>
+  }
+}
 import type { EditorContextMenuPayload } from '../utils/editor-context-menu'
 import type { LoreFile } from '../utils/lore'
 import type {
@@ -126,6 +141,13 @@ export interface IElectronWindowAPI {
   installUpdate: () => Promise<void>
   openReleasesPage: () => Promise<void>
   onUpdateStatus: (callback: (status: UpdateStatus) => void) => () => void
+  // 软件设置：独立设置窗口与跨窗口广播
+  openAppSettings: () => Promise<void>
+  getAppSettings: () => Promise<AppSettings>
+  saveAppSettings: (patch: AppSettings) => Promise<AppSettings>
+  onAppSettingsChanged: (callback: (settings: AppSettings) => void) => () => void
+  // 本地字体枚举：包装一层避免 contextBridge 丢失 receiver 抛 Illegal invocation
+  queryLocalFonts: () => Promise<LocalFontData[]>
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
@@ -243,6 +265,26 @@ const api: IElectronWindowAPI = {
   },
   saveEditorSettings: (patch: EditorSettings): Promise<EditorSettings> => {
     return ipcRenderer.invoke(channels.EDITOR_SETTINGS_SAVE, patch)
+  },
+  openAppSettings: (): Promise<void> => {
+    return ipcRenderer.invoke(channels.APP_SETTINGS_OPEN)
+  },
+  getAppSettings: (): Promise<AppSettings> => {
+    return ipcRenderer.invoke(channels.APP_SETTINGS_GET)
+  },
+  saveAppSettings: (patch: AppSettings): Promise<AppSettings> => {
+    return ipcRenderer.invoke(channels.APP_SETTINGS_SAVE, patch)
+  },
+  onAppSettingsChanged: (callback: (settings: AppSettings) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, settings: AppSettings): void =>
+      callback(settings)
+    ipcRenderer.on(channels.APP_SETTINGS_CHANGED, listener)
+    return () => {
+      ipcRenderer.removeListener(channels.APP_SETTINGS_CHANGED, listener)
+    }
+  },
+  queryLocalFonts: (): Promise<LocalFontData[]> => {
+    return (window.queryLocalFonts?.() ?? Promise.resolve([])) as Promise<LocalFontData[]>
   },
   // 创建目录
   createDirectory: (parentPath: string, dirName: string): Promise<string | undefined> => {

@@ -77,6 +77,15 @@ export default defineConfig({
       port: Number(process.env.NOVEL_EDITOR_DEV_PORT) || 5173,
       strictPort: true
     },
+    // 多页面入口：主窗口 index.html + 独立软件设置窗口 settings.html
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          settings: resolve('src/renderer/settings.html')
+        }
+      }
+    },
     resolve: {
       alias: {
         '@renderer': resolve('src/renderer/src')
