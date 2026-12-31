@@ -13,6 +13,7 @@ import { WorkspaceHistoryList } from './components/WorkspaceHistoryList'
 import { LocalStorageKeys } from './utils/LocalStorageKeys'
 import { readWorkspaceHistory } from './utils/workspaceHistory'
 import type { WorkspaceHistoryItem } from '../../utils/workspace'
+import { applyAppSettings } from '../../utils/app-settings'
 import { useCore } from './providers/CoreProvider'
 import { LoreProvider } from './providers/LoreProvider'
 import type { FileTreeDataNode } from '../../utils/file-tree'
@@ -184,6 +185,10 @@ function App(): JSX.Element {
           // 由当前小说编辑界面弹出 Cmd+I 快速剧情浮层
           core.bus.emit('menu:quick-plot')
           break
+        case AppMenuKeys.appSettings:
+          // 打开独立软件设置窗口
+          void window.api.openAppSettings()
+          break
         case 'view:reload':
           if (!workspacePath) {
             // 未加载工作区时没有可丢失的编辑内容，直接刷新
@@ -256,6 +261,7 @@ function App(): JSX.Element {
               <div className="text-sm leading-7">
                 <div>Ctrl / Cmd + S：保存当前章节</div>
                 <div>Ctrl / Cmd + I：快速写剧情</div>
+                <div>Ctrl / Cmd + ,：软件设置</div>
                 <div>Ctrl / Cmd + Shift + E：导出整本小说</div>
                 <div>Ctrl / Cmd + W：关闭当前标签页</div>
                 <div>Ctrl / Cmd + N：新建小说</div>
@@ -301,6 +307,17 @@ function App(): JSX.Element {
     })
     return unsubscribe
   }, [handleMenuClick])
+
+  // 软件设置：启动时应用已保存字体，并跟随设置窗口的实时变更
+  useEffect(() => {
+    void window.api.getAppSettings().then((settings) => {
+      applyAppSettings(settings, document.documentElement.style)
+    })
+    const unsubscribe = window.api.onAppSettingsChanged((settings) => {
+      applyAppSettings(settings, document.documentElement.style)
+    })
+    return unsubscribe
+  }, [])
 
   // 主编辑区确认关闭工作区后，回到工作区选择页
   useEffect(() => {

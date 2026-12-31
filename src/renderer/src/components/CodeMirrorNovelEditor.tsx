@@ -118,7 +118,8 @@ const writingTheme = EditorView.theme({
     overflow: 'auto',
     // 行距由外层设置，缺省 2.1
     lineHeight: 'var(--novel-line-height, 2.1)',
-    fontFamily: 'inherit',
+    // !important 必须保留：否则全局 * { font-family … !important } 会把它压回界面字体
+    fontFamily: 'var(--novel-font-family, inherit) !important',
     backgroundColor: 'var(--color-base-100)'
   },
   '.cm-content': {

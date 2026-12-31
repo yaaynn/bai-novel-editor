@@ -1,4 +1,4 @@
-import { app, shell, BrowserWindow, ipcMain, dialog, Menu, nativeTheme } from 'electron'
+import { app, shell, BrowserWindow, ipcMain, dialog, Menu, nativeTheme, session } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
@@ -35,6 +35,8 @@ import {
   removeWorkspace
 } from './workspace-store'
 import { getEditorSettings, saveEditorSettings } from './editor-settings'
+import { getAppSettings, saveAppSettings } from './app-settings'
+import type { AppSettings } from '../utils/app-settings'
 import { registerEditorContextMenuIpc } from './editor-context-menu'
 import type { EditorSettings } from '../utils/editor-settings'
 import {
@@ -118,6 +120,15 @@ function buildApplicationMenu(): Menu {
       }
     }
 
+    // 软件设置在主进程直接开窗：设置窗口聚焦时 sendMenuCommand 会落空
+    if (item.key === AppMenuKeys.appSettings) {
+      return {
+        label: item.label,
+        accelerator: item.accelerator,
+        click: () => openAppSettings()
+      }
+    }
+
     return {
       label: item.label,
       accelerator: item.accelerator,
@@ -151,6 +162,46 @@ function buildApplicationMenu(): Menu {
   ]
 
   return Menu.buildFromTemplate(template)
+}
+
+// 软件设置窗口单例：重复触发时聚焦已打开的窗口
+let appSettingsWindow: BrowserWindow | null = null
+
+/**
+ * 打开软件设置窗口（单例）。
+ * 设置窗口不参与关窗未保存检查：设置保存即落盘，无未保存状态。
+ */
+function openAppSettings(): void {
+  if (appSettingsWindow && !appSettingsWindow.isDestroyed()) {
+    appSettingsWindow.focus()
+    return
+  }
+
+  const settingsWindow = new BrowserWindow({
+    width: 720,
+    height: 520,
+    show: false,
+    title: '软件设置',
+    minimizable: false,
+    maximizable: false,
+    webPreferences: {
+      preload: join(__dirname, '../preload/index.js'),
+      sandbox: false
+    }
+  })
+  // 打标记供 before-quit / activate / window-all-closed 区分窗口类型
+  ;(settingsWindow as BrowserWindow & { isAppSettingsWindow?: boolean }).isAppSettingsWindow = true
+  appSettingsWindow = settingsWindow
+  settingsWindow.on('closed', () => {
+    appSettingsWindow = null
+  })
+  settingsWindow.on('ready-to-show', () => settingsWindow.show())
+
+  if (process.env['ELECTRON_RENDERER_URL']) {
+    settingsWindow.loadURL(`${process.env['ELECTRON_RENDERER_URL']}/settings.html`)
+  } else {
+    settingsWindow.loadFile(join(__dirname, '../renderer/settings.html'))
+  }
 }
 
 function createWindow(): void {
@@ -205,6 +256,21 @@ function createWindow(): void {
     mainWindow.webContents.send('app:close-requested', 'window')
   })
 
+  // 非 macOS：主窗口关闭后若只剩设置窗口，直接退出应用（设置窗口无独立菜单）
+  mainWindow.on('closed', () => {
+    if (process.platform !== 'darwin') {
+      const rest = BrowserWindow.getAllWindows()
+      if (
+        rest.length > 0 &&
+        rest.every(
+          (w) => (w as BrowserWindow & { isAppSettingsWindow?: boolean }).isAppSettingsWindow === true
+        )
+      ) {
+        rest.forEach((w) => w.destroy())
+      }
+    }
+  })
+
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   // 注意：Electron 45 下 app.isPackaged 在开发模式也可能为 true，
@@ -237,6 +303,10 @@ app.whenReady().then(async () => {
 
   // IPC test
   initialIpcMain()
+  // 本地字体枚举需要 local-fonts 权限；剪贴板写入保持放行，避免复制功能被一刀切拒绝
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(permission === 'local-fonts' || permission === 'clipboard-sanitized-write')
+  })
   // 编辑器右键菜单：原生菜单 + 选中文本创建设定
   registerEditorContextMenuIpc()
   // 插件协议与 IPC：必须在 app ready 后注册
@@ -257,7 +327,14 @@ app.whenReady().then(async () => {
   app.on('activate', function () {
     // On macOS it's common to re-create a window in the app when the
     // dock icon is clicked and there are no other windows open.
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    // 设置窗口不算主窗口：只剩设置窗口时点 Dock 也要重建主窗口
+    const windows = BrowserWindow.getAllWindows()
+    if (
+      windows.length === 0 ||
+      windows.every((win) => (win as BrowserWindow & { isAppSettingsWindow?: boolean }).isAppSettingsWindow === true)
+    ) {
+      createWindow()
+    }
   })
 })
 
@@ -276,13 +353,21 @@ app.on('before-quit', (event) => {
   if (allowWindowClose || isInstallingUpdate()) return
 
   const windows = BrowserWindow.getAllWindows()
-  if (windows.length === 0) return
+  // 设置窗口无未保存状态：直接销毁，不参与确认广播，避免 Cmd+Q 卡死
+  const settingsWindows = windows.filter(
+    (win) => (win as BrowserWindow & { isAppSettingsWindow?: boolean }).isAppSettingsWindow === true
+  )
+  const mainWindowCount = windows.length - settingsWindows.length
+  if (mainWindowCount === 0) return
 
   event.preventDefault()
   quitRequested = true
-  windows.forEach((win) => {
-    win.webContents.send('app:close-requested', 'quit')
-  })
+  settingsWindows.forEach((win) => win.destroy())
+  windows
+    .filter((win) => !win.isDestroyed())
+    .forEach((win) => {
+      win.webContents.send('app:close-requested', 'quit')
+    })
 })
 
 // In this file you can include the rest of your app"s specific main process
@@ -439,6 +524,24 @@ function initialIpcMain(): void {
   // 主题切换：让 macOS 原生标题栏、菜单等跟随应用明暗设置
   ipcMain.handle(channels.SET_NATIVE_THEME, (_event, theme: 'light' | 'dark'): void => {
     nativeTheme.themeSource = theme
+  })
+
+  // 软件设置：打开独立窗口、读取、保存并广播到所有窗口
+  ipcMain.handle(channels.APP_SETTINGS_OPEN, (): void => {
+    openAppSettings()
+  })
+  ipcMain.handle(channels.APP_SETTINGS_GET, async () => {
+    return getAppSettings()
+  })
+  ipcMain.handle(channels.APP_SETTINGS_SAVE, async (_event, patch: AppSettings) => {
+    const saved = await saveAppSettings(patch)
+    // 广播到所有窗口（含设置窗口自身），主窗口监听后实时应用字体
+    for (const win of BrowserWindow.getAllWindows()) {
+      if (!win.isDestroyed()) {
+        win.webContents.send(channels.APP_SETTINGS_CHANGED, saved)
+      }
+    }
+    return saved
   })
 
   // 打开目录选择对话框（带新建文件夹按钮）
