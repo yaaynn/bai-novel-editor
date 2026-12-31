@@ -1,6 +1,7 @@
 import {
   DragEvent,
   JSX,
+  MouseEvent as ReactMouseEvent,
   PointerEvent as ReactPointerEvent,
   useState,
   useEffect,
@@ -40,6 +41,7 @@ import { NovelOutlineDrawer } from './NovelOutlineDrawer'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 import { loadPanelWidth, savePanelWidth, shouldUseChapterDrawer } from '../utils/panel-width'
 import { clampPaneWidth } from '../utils/layout-width'
+import { clampContextMenuPosition } from '../utils/context-menu-position'
 import { useContainerWidth } from '../hooks/use-container-width'
 
 /** 章节面板的默认、最小与最大宽度（像素） */
@@ -127,6 +129,39 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         ? false
         : shouldUseChapterDrawer(window.innerWidth, containerWidth ?? undefined)
     )
+    // 卷/章节树右键菜单：与“…”下拉共享同一组菜单项
+    const [treeContextMenu, setTreeContextMenu] = useState<{
+      x: number
+      y: number
+      items: JSX.Element[]
+    } | null>(null)
+    const treeContextMenuRef = useRef<HTMLUListElement>(null)
+
+    useEffect(() => {
+      if (!treeContextMenu) return
+      const close = (): void => setTreeContextMenu(null)
+      const handleOutsidePointer = (event: MouseEvent): void => {
+        if (
+          treeContextMenuRef.current &&
+          !treeContextMenuRef.current.contains(event.target as Node)
+        ) {
+          close()
+        }
+      }
+      const handleKeyDown = (event: KeyboardEvent): void => {
+        if (event.key === 'Escape') close()
+      }
+      document.addEventListener('mousedown', handleOutsidePointer)
+      window.addEventListener('keydown', handleKeyDown)
+      window.addEventListener('resize', close)
+      document.addEventListener('scroll', close, true)
+      return () => {
+        document.removeEventListener('mousedown', handleOutsidePointer)
+        window.removeEventListener('keydown', handleKeyDown)
+        window.removeEventListener('resize', close)
+        document.removeEventListener('scroll', close, true)
+      }
+    }, [treeContextMenu])
 
     useEffect(() => {
       const handleResize = (): void => {
@@ -607,126 +642,131 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       handleTreeDrop(dragKey, dropKey, place)
     }
 
-    const renderVolumeActions = (volume: VolumeInfo): JSX.Element => {
+    const buildVolumeMenuItems = (volume: VolumeInfo): JSX.Element[] => {
       const index = props.chapterData.volumes.findIndex((item) => item.id === volume.id)
-      return (
-        <details className="dropdown dropdown-end" onClick={(event) => event.stopPropagation()}>
-          <summary
-            className="btn btn-ghost btn-xs btn-square list-none"
-            aria-label={`卷 ${volume.title} 的操作`}
+      return [
+        <li key="newChapter">
+          <button
+            type="button"
+            onClick={() =>
+              openDialog(
+                { type: 'newChapter', volumeId: volume.id },
+                buildNewChapterTitle(volume.id)
+              )
+            }
           >
-            <MoreOutlined />
-          </summary>
-          <ul className="menu dropdown-content z-20 w-44 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
-            <li>
-              <button
-                type="button"
-                onClick={() =>
-                  openDialog(
-                    { type: 'newChapter', volumeId: volume.id },
-                    buildNewChapterTitle(volume.id)
-                  )
-                }
-              >
-                新建章节
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={() => {
-                  setOutlineVolumeId(volume.id)
-                  setOutlineOpen(true)
-                }}
-              >
-                编辑大纲
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                onClick={() =>
-                  openDialog({ type: 'renameVolume', volumeId: volume.id }, volume.title)
-                }
-              >
-                重命名卷
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                disabled={index === 0}
-                onClick={() => handleMoveVolume(volume.id, -1)}
-              >
-                上移卷
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                disabled={index === props.chapterData.volumes.length - 1}
-                onClick={() => handleMoveVolume(volume.id, 1)}
-              >
-                下移卷
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                className="text-error"
-                onClick={() => handleDeleteVolume(volume)}
-              >
-                删除卷
-              </button>
-            </li>
-          </ul>
-        </details>
-      )
+            新建章节
+          </button>
+        </li>,
+        <li key="outline">
+          <button
+            type="button"
+            onClick={() => {
+              setOutlineVolumeId(volume.id)
+              setOutlineOpen(true)
+            }}
+          >
+            编辑大纲
+          </button>
+        </li>,
+        <li key="rename">
+          <button
+            type="button"
+            onClick={() => openDialog({ type: 'renameVolume', volumeId: volume.id }, volume.title)}
+          >
+            重命名卷
+          </button>
+        </li>,
+        <li key="moveUp">
+          <button
+            type="button"
+            disabled={index === 0}
+            onClick={() => handleMoveVolume(volume.id, -1)}
+          >
+            上移卷
+          </button>
+        </li>,
+        <li key="moveDown">
+          <button
+            type="button"
+            disabled={index === props.chapterData.volumes.length - 1}
+            onClick={() => handleMoveVolume(volume.id, 1)}
+          >
+            下移卷
+          </button>
+        </li>,
+        <li key="delete">
+          <button type="button" className="text-error" onClick={() => handleDeleteVolume(volume)}>
+            删除卷
+          </button>
+        </li>
+      ]
     }
 
-    const renderChapterActions = (chapter: ChapterInfo): JSX.Element => {
+    const renderVolumeActions = (volume: VolumeInfo): JSX.Element => (
+      <details className="dropdown dropdown-end" onClick={(event) => event.stopPropagation()}>
+        <summary
+          className="btn btn-ghost btn-xs btn-square list-none"
+          aria-label={`卷 ${volume.title} 的操作`}
+        >
+          <MoreOutlined />
+        </summary>
+        <ul className="menu dropdown-content z-20 w-44 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
+          {buildVolumeMenuItems(volume)}
+        </ul>
+      </details>
+    )
+
+    const openTreeContextMenu = (event: ReactMouseEvent, items: JSX.Element[]): void => {
+      event.preventDefault()
+      event.stopPropagation()
+      const position = clampContextMenuPosition(
+        event.clientX,
+        event.clientY,
+        window.innerWidth,
+        window.innerHeight,
+        200,
+        260
+      )
+      setTreeContextMenu({ ...position, items })
+    }
+
+    const buildChapterMenuItems = (chapter: ChapterInfo): JSX.Element[] => {
       const volume = volumeOfChapter.get(chapter.id)
       const index = volume?.chapters.findIndex((item) => item.id === chapter.id) ?? -1
       const otherVolumes = props.chapterData.volumes.filter((item) => item.id !== volume?.id)
-      return (
-        <details className="dropdown dropdown-end" onClick={(event) => event.stopPropagation()}>
-          <summary
-            className="btn btn-ghost btn-xs btn-square list-none"
-            aria-label={`章节 ${chapter.title} 的操作`}
+      return [
+        <li key="rename">
+          <button
+            type="button"
+            onClick={() =>
+              openDialog({ type: 'renameChapter', chapterId: chapter.id }, chapter.title)
+            }
           >
-            <MoreOutlined />
-          </summary>
-          <ul className="menu dropdown-content z-20 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
-            <li>
-              <button
-                type="button"
-                onClick={() =>
-                  openDialog({ type: 'renameChapter', chapterId: chapter.id }, chapter.title)
-                }
-              >
-                重命名章节
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                disabled={index <= 0}
-                onClick={() => handleMoveChapter(chapter.id, -1)}
-              >
-                上移
-              </button>
-            </li>
-            <li>
-              <button
-                type="button"
-                disabled={!volume || index >= volume.chapters.length - 1}
-                onClick={() => handleMoveChapter(chapter.id, 1)}
-              >
-                下移
-              </button>
-            </li>
-            {otherVolumes.length > 0 && (
-              <li>
+            重命名章节
+          </button>
+        </li>,
+        <li key="moveUp">
+          <button
+            type="button"
+            disabled={index <= 0}
+            onClick={() => handleMoveChapter(chapter.id, -1)}
+          >
+            上移
+          </button>
+        </li>,
+        <li key="moveDown">
+          <button
+            type="button"
+            disabled={!volume || index >= volume.chapters.length - 1}
+            onClick={() => handleMoveChapter(chapter.id, 1)}
+          >
+            下移
+          </button>
+        </li>,
+        ...(otherVolumes.length > 0
+          ? [
+              <li key="moveToVolume">
                 <details>
                   <summary>移动到卷</summary>
                   <ul>
@@ -743,20 +783,29 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                   </ul>
                 </details>
               </li>
-            )}
-            <li>
-              <button
-                type="button"
-                className="text-error"
-                onClick={() => handleDeleteChapter(chapter)}
-              >
-                删除章节
-              </button>
-            </li>
-          </ul>
-        </details>
-      )
+            ]
+          : []),
+        <li key="delete">
+          <button type="button" className="text-error" onClick={() => handleDeleteChapter(chapter)}>
+            删除章节
+          </button>
+        </li>
+      ]
     }
+
+    const renderChapterActions = (chapter: ChapterInfo): JSX.Element => (
+      <details className="dropdown dropdown-end" onClick={(event) => event.stopPropagation()}>
+        <summary
+          className="btn btn-ghost btn-xs btn-square list-none"
+          aria-label={`章节 ${chapter.title} 的操作`}
+        >
+          <MoreOutlined />
+        </summary>
+        <ul className="menu dropdown-content z-20 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
+          {buildChapterMenuItems(chapter)}
+        </ul>
+      </details>
+    )
 
     const sidebarContent = (
       <div className="flex h-full min-w-0 flex-col overflow-hidden border-r border-base-300 bg-base-100">
@@ -860,6 +909,9 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                         }}
                         onDragOver={(event) => event.preventDefault()}
                         onDrop={(event) => handleDropOnNode(event, volume.id, 'volume')}
+                        onContextMenu={(event) =>
+                          openTreeContextMenu(event, buildVolumeMenuItems(volume))
+                        }
                       >
                         <button
                           type="button"
@@ -910,6 +962,9 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                               }}
                               onDragOver={(event) => event.preventDefault()}
                               onDrop={(event) => handleDropOnNode(event, chapter.id, 'chapter')}
+                              onContextMenu={(event) =>
+                                openTreeContextMenu(event, buildChapterMenuItems(chapter))
+                              }
                             >
                               <button
                                 type="button"
@@ -1196,6 +1251,21 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             />
           </div>
         </ModalDialog>
+
+        {/* 卷/章节树右键菜单：与“…”下拉使用同一组菜单项 */}
+        {treeContextMenu && (
+          <ul
+            ref={treeContextMenuRef}
+            role="menu"
+            className="menu fixed z-[9999] w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl"
+            style={{ top: treeContextMenu.y, left: treeContextMenu.x }}
+            onClick={(event) => {
+              if ((event.target as HTMLElement).closest('button')) setTreeContextMenu(null)
+            }}
+          >
+            {treeContextMenu.items}
+          </ul>
+        )}
       </div>
     )
   }
