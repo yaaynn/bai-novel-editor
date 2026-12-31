@@ -45,49 +45,54 @@ export const AIWritingComposer = ({
   onFocus
 }: AIWritingComposerProps): JSX.Element => {
   return (
-    <div className='shrink-0 border-t border-gray-200 p-2'>
+    <div className='shrink-0 border-t border-base-300 bg-base-100 p-3'>
       {/* 引用区：已附加的选区、章节与设定 */}
       {references}
 
-      <Input.TextArea
-        autoSize={{ minRows: 2, maxRows: 5 }}
-        maxLength={AI_WRITING_MAX_INPUT_LENGTH}
-        value={value}
-        placeholder='输入写作要求；留空发送将按上下文续写，输入 @ 引用设定'
-        onChange={(event) => onChange(event.target.value)}
-        onFocus={onFocus}
-        onPressEnter={(event) => {
-          // Enter 发送，Shift+Enter 换行
-          if (!event.shiftKey) {
-            event.preventDefault()
-            onSend()
-          }
-        }}
-      />
+      <div className='overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-sm'>
+        <Input.TextArea
+          variant='borderless'
+          autoSize={{ minRows: 2, maxRows: 5 }}
+          maxLength={AI_WRITING_MAX_INPUT_LENGTH}
+          value={value}
+          className='px-3 py-2.5'
+          placeholder='输入写作要求；留空发送将按上下文续写，输入 @ 引用设定'
+          onChange={(event) => onChange(event.target.value)}
+          onFocus={onFocus}
+          onPressEnter={(event) => {
+            // Enter 发送，Shift+Enter 换行
+            if (!event.shiftKey) {
+              event.preventDefault()
+              onSend()
+            }
+          }}
+        />
 
-      {/* 快捷设置：模式、提供商与模型 */}
-      {children && <div className='mt-2'>{children}</div>}
-
-      <div className='mt-1.5 flex items-center justify-between'>
-        <span className='min-w-0 truncate text-[11px] text-gray-400'>
-          {selectionLength > 0 ? `参考选中 ${selectionLength} 字` : '未选中文本'}
-          {usageSummary ? ` · ${usageSummary}` : ''}
-        </span>
-        {streaming ? (
-          <Button danger size='small' icon={<StopOutlined />} onClick={onStop}>
-            停止
-          </Button>
-        ) : (
-          <Button
-            type='primary'
-            size='small'
-            icon={<SendOutlined />}
-            onClick={onSend}
-            disabled={disabled}
-          >
-            发送
-          </Button>
+        {children && (
+          <div className='border-t border-base-300 px-2 py-1.5'>{children}</div>
         )}
+
+        <div className='flex items-center justify-between border-t border-base-300 px-2 py-1.5'>
+          <span className='min-w-0 truncate text-[11px] text-base-content/45'>
+            {selectionLength > 0 ? `参考选中 ${selectionLength} 字` : '未选中文本'}
+            {usageSummary ? ` · ${usageSummary}` : ''}
+          </span>
+          {streaming ? (
+            <Button danger size='small' icon={<StopOutlined />} onClick={onStop}>
+              停止
+            </Button>
+          ) : (
+            <Button
+              type='primary'
+              size='small'
+              icon={<SendOutlined />}
+              onClick={onSend}
+              disabled={disabled}
+            >
+              发送
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   )

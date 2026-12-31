@@ -18,20 +18,20 @@ import type { LoreAISettings } from '../../../utils/lore-ai'
 import type { LoreEntity, LoreFile } from '../../../utils/lore'
 import type { VolumeInfo } from '../types/novel'
 import {
-  AI_WRITING_AFTER_LENGTH_OPTIONS,
-  AI_WRITING_BEFORE_LENGTH_OPTIONS,
   AI_WRITING_DEFAULT_CONTEXT,
   AI_WRITING_DEFAULT_MAX_TOKENS,
   AI_WRITING_DEFAULT_TEMPERATURE,
+  AI_WRITING_AFTER_LENGTH_OPTIONS,
+  AI_WRITING_BEFORE_LENGTH_OPTIONS,
   AI_WRITING_HISTORY_OPTIONS,
+  AI_WRITING_MAX_TOKENS_OPTIONS,
+  AI_WRITING_TEMPERATURE_OPTIONS,
   AI_WRITING_MAX_CHAPTER_REFERENCE,
   AI_WRITING_MAX_CONTEXT_LENGTH,
   AI_WRITING_MAX_LORE_REFERENCE,
   AI_WRITING_MAX_MEMORY_LENGTH,
-  AI_WRITING_MAX_TOKENS_OPTIONS,
   AI_WRITING_MODE_LABELS,
   AI_WRITING_SELECTION_MODES,
-  AI_WRITING_TEMPERATURE_OPTIONS,
   buildAIWritingReferenceBlock,
   normalizeAIWritingContextSettings,
   normalizeAIWritingReferences,
@@ -547,11 +547,11 @@ export const AIWritingPanel = ({
   const [selectedModel, setSelectedModel] = useState<string | null>(() =>
     localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL)
   )
+  const [servicePopoverOpen, setServicePopoverOpen] = useState(false)
   // 面板打开时记录的选区长度，用于输入区提示
   const [selectionLength, setSelectionLength] = useState(0)
   // 上下文设置：默认折叠，修改后立即持久化
   const [context, setContext] = useState<AIWritingContextSettings>(loadContextSettings)
-  const [contextExpanded, setContextExpanded] = useState(false)
 
   // 本条待发送消息的引用资料与 @ 设定建议
   const [references, setReferences] = useState<AIWritingReference[]>([])
@@ -601,7 +601,6 @@ export const AIWritingPanel = ({
       : (activeProfile?.model ?? '')
   const configured = Boolean(activeProfile && activeModel)
 
-  /** 切换提供商：模型回退到该配置的默认模型 */
   const handleProfileSelect = (profileId: string): void => {
     const profile = settings?.profiles.find((item) => item.id === profileId)
     if (!profile) return
@@ -611,17 +610,11 @@ export const AIWritingPanel = ({
     localStorage.setItem(LocalStorageKeys.AI_WRITING_MODEL, profile.model)
   }
 
-  /** 切换模型并记住选择 */
   const handleModelSelect = (model: string): void => {
     setSelectedModel(model)
     localStorage.setItem(LocalStorageKeys.AI_WRITING_MODEL, model)
-    if (activeProfile) {
-      setSelectedProfileId(activeProfile.id)
-      localStorage.setItem(LocalStorageKeys.AI_WRITING_PROFILE_ID, activeProfile.id)
-    }
   }
 
-  /** 更新上下文设置并写入本地存储 */
   const updateContext = (patch: Partial<AIWritingContextSettings>): void => {
     setContext((prev) => {
       const next = normalizeAIWritingContextSettings({ ...prev, ...patch })
@@ -630,7 +623,6 @@ export const AIWritingPanel = ({
     })
   }
 
-  /** 恢复默认上下文设置 */
   const resetContext = (): void => {
     const next = { ...AI_WRITING_DEFAULT_CONTEXT }
     setContext(next)
@@ -1474,28 +1466,16 @@ export const AIWritingPanel = ({
     (sum, item) => sum + (item.role === 'assistant' && item.tokens ? item.tokens : 0),
     0
   )
-  const historySummary = context.historyLimit === 0 ? '不带历史' : `历史 ${context.historyLimit} 条`
-  const contextSummary = [
-    `前 ${context.beforeLength}`,
-    `后 ${context.afterLength}`,
-    historySummary,
-    context.includeChapterTitle ? '含标题' : '',
-    context.includeSelection || selectionForced ? '含选区' : '',
-    useOutline && hasOutline ? '含大纲' : ''
-  ]
-    .filter(Boolean)
-    .join(' · ')
-
   return (
-    <div className='flex h-full w-full min-w-0 flex-col border-l border-gray-200 bg-white'>
+    <div className='flex h-full w-full min-w-0 flex-col border-l border-base-300 bg-base-100 text-base-content'>
       {/* 面板标题栏：新对话、服务设置与关闭 */}
-      <div className='flex shrink-0 items-center justify-between border-b border-gray-200 px-3 py-2'>
+      <div className='flex h-12 shrink-0 items-center justify-between border-b border-base-300 bg-base-100 px-3'>
         <div className='min-w-0'>
-          <div className='flex items-center gap-2 text-sm font-medium text-gray-700'>
-            <EditOutlined className='text-indigo-500' />
+          <div className='flex items-center gap-2 text-sm font-semibold text-base-content'>
+            <EditOutlined className='text-primary' />
             AI 写作
           </div>
-          <div className='truncate text-[11px] text-gray-400'>
+          <div className='truncate text-[11px] text-base-content/45'>
             {settings
               ? activeProfile
                 ? `${activeProfile.name} · ${activeModel}`
@@ -1610,8 +1590,134 @@ export const AIWritingPanel = ({
       </div>
 
       {/* 服务配置：始终挂载以加载设置，折叠时仅隐藏 */}
-      <div className={settingsExpanded ? 'shrink-0 border-b border-gray-200' : 'hidden'}>
+      <div
+        className={
+          settingsExpanded
+            ? 'max-h-72 shrink-0 overflow-y-auto border-b border-base-300 bg-base-200/40 px-2 py-2'
+            : 'hidden'
+        }
+      >
         <LoreAISettingsPanel task='writing' onSettingsChange={setSettings} />
+        <div className='mt-2 space-y-2 border-t border-base-300 px-1 pt-2'>
+          <div className='grid grid-cols-2 gap-2'>
+            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
+              <span className='shrink-0'>前文</span>
+              <Select
+                size='small'
+                className='min-w-0 flex-1'
+                value={context.beforeLength}
+                onChange={(value: number) => updateContext({ beforeLength: value })}
+                options={AI_WRITING_BEFORE_LENGTH_OPTIONS.map((value) => ({
+                  value,
+                  label: String(value)
+                }))}
+              />
+            </label>
+            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
+              <span className='shrink-0'>后文</span>
+              <Select
+                size='small'
+                className='min-w-0 flex-1'
+                value={context.afterLength}
+                onChange={(value: number) => updateContext({ afterLength: value })}
+                options={AI_WRITING_AFTER_LENGTH_OPTIONS.map((value) => ({
+                  value,
+                  label: value === 0 ? '不带' : String(value)
+                }))}
+              />
+            </label>
+          </div>
+          <label className='flex items-center gap-1 text-[11px] text-base-content/60'>
+            <span className='shrink-0'>历史</span>
+            <Select
+              size='small'
+              className='min-w-0 flex-1'
+              value={context.historyLimit}
+              onChange={(value: number) => updateContext({ historyLimit: value })}
+              options={AI_WRITING_HISTORY_OPTIONS.map((value) => ({
+                value,
+                label: value === 0 ? '仅本次' : `${value} 条`
+              }))}
+            />
+          </label>
+          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+            <span>附带章节标题</span>
+            <Switch
+              size='small'
+              checked={context.includeChapterTitle}
+              onChange={(checked) => updateContext({ includeChapterTitle: checked })}
+            />
+          </div>
+          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+            <span>参考选中文本{selectionForced ? '（当前模式必选）' : ''}</span>
+            <Switch
+              size='small'
+              checked={context.includeSelection || selectionForced}
+              disabled={selectionForced}
+              onChange={(checked) => updateContext({ includeSelection: checked })}
+            />
+          </div>
+          <div className='grid grid-cols-2 gap-2'>
+            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
+              <span className='shrink-0'>温度</span>
+              <Select
+                size='small'
+                className='min-w-0 flex-1'
+                value={generation.temperature}
+                onChange={(value: number) => updateGeneration({ temperature: value })}
+                options={AI_WRITING_TEMPERATURE_OPTIONS.map((value) => ({
+                  value,
+                  label: String(value)
+                }))}
+              />
+            </label>
+            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
+              <span className='shrink-0'>最大输出</span>
+              <Select
+                size='small'
+                className='min-w-0 flex-1'
+                value={generation.maxTokens}
+                onChange={(value: number) => updateGeneration({ maxTokens: value })}
+                options={AI_WRITING_MAX_TOKENS_OPTIONS.map((value) => ({
+                  value,
+                  label: String(value)
+                }))}
+              />
+            </label>
+          </div>
+          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+            <Tooltip title='允许 AI 读取章节、搜索前文与设定库；写入正文前先请求确认'>
+              <span>Agent 工具</span>
+            </Tooltip>
+            <Switch
+              size='small'
+              checked={generation.agentMode}
+              onChange={(checked) => updateGeneration({ agentMode: checked })}
+            />
+          </div>
+          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+            <Tooltip title='把当前章节对应关系图作为写作参考'>
+              <span>使用关系图</span>
+            </Tooltip>
+            <Switch size='small' checked={useRelations} onChange={updateUseRelations} />
+          </div>
+          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+            <Tooltip title={hasOutline ? '使用全书与当前卷大纲' : '尚未填写可用大纲'}>
+              <span className={hasOutline ? '' : 'text-base-content/30'}>使用大纲</span>
+            </Tooltip>
+            <Switch
+              size='small'
+              checked={hasOutline && useOutline}
+              disabled={!hasOutline}
+              onChange={updateUseOutline}
+            />
+          </div>
+          <div className='flex justify-end'>
+            <Button size='small' type='text' onClick={resetContext}>
+              恢复默认上下文
+            </Button>
+          </div>
+        </div>
       </div>
 
       {/* 配置弹窗：从写作面板直接打开，保存后同步最新设置 */}
@@ -1627,17 +1733,19 @@ export const AIWritingPanel = ({
       {/* 消息列表 */}
       <div
         ref={scrollRef}
-        className='flex-1 overflow-auto px-3 py-3'
+        className='flex-1 overflow-auto px-3 py-4'
         onScroll={(event) => {
           const el = event.currentTarget
           stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
         }}
       >
         {messages.length === 0 ? (
-          <div className='flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-xs text-gray-400'>
-            <EditOutlined className='text-2xl text-gray-300' />
-            <div>输入写作要求开始对话</div>
-            <div>留空发送将按当前上下文续写</div>
+          <div className='flex h-full flex-col items-center justify-center gap-2 px-6 text-center'>
+            <div className='flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
+              <EditOutlined className='text-lg' />
+            </div>
+            <div className='text-sm font-medium text-base-content/70'>开始一段写作构思</div>
+            <div className='text-xs text-base-content/45'>输入要求或留空发送以续写当前正文</div>
           </div>
         ) : (
           <div className='space-y-3'>
@@ -1678,7 +1786,7 @@ export const AIWritingPanel = ({
                             ))}
                           </div>
                         )}
-                        <div className='whitespace-pre-wrap break-words rounded-lg bg-indigo-500 px-3 py-2 text-sm text-white'>
+                        <div className='whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm text-primary-content'>
                           {item.content}
                         </div>
                       </div>
@@ -1733,7 +1841,7 @@ export const AIWritingPanel = ({
                     </div>
                   )}
 
-                  <div className='whitespace-pre-wrap break-words rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm text-gray-700'>
+                  <div className='whitespace-pre-wrap break-words rounded-2xl rounded-bl-md border border-base-300 bg-base-200/50 px-3 py-2.5 text-sm leading-6 text-base-content'>
                     {item.content}
                     {item.status === 'streaming' && (
                       <span className='ml-0.5 inline-block animate-pulse text-indigo-500'>▍</span>
@@ -1987,12 +2095,11 @@ export const AIWritingPanel = ({
             </Popover>
           </div>
 
-          {/* 第一行：模式与提供商 */}
+          {/* 模式与服务：常驻控制保持精简，高级设置折叠到标题栏 */}
           <div className='flex items-center gap-1.5'>
-            <span className='shrink-0 text-[11px] text-gray-400'>模式</span>
             <Select
               size='small'
-              className='w-[84px] shrink-0'
+              className='w-[92px] shrink-0'
               value={mode}
               onChange={(value: AIWritingMode) => setMode(value)}
               options={(Object.keys(AI_WRITING_MODE_LABELS) as AIWritingMode[]).map((item) => ({
@@ -2000,33 +2107,53 @@ export const AIWritingPanel = ({
                 label: AI_WRITING_MODE_LABELS[item]
               }))}
             />
-            <span className='shrink-0 text-[11px] text-gray-400'>服务</span>
-            <Select
-              size='small'
-              className='min-w-0 flex-1'
-              value={activeProfile?.id}
-              placeholder='选择 AI 供应商'
-              disabled={!settings || settings.profiles.length === 0}
-              onChange={handleProfileSelect}
-              options={(settings?.profiles ?? []).map((profile) => ({
-                value: profile.id,
-                label: profile.name
-              }))}
-            />
-          </div>
-          {/* 第二行：模型与配置入口 */}
-          <div className='flex items-center gap-1.5'>
-            <span className='shrink-0 text-[11px] text-gray-400'>模型</span>
-            <Select
-              size='small'
-              className='min-w-0 flex-1'
-              value={activeModel || undefined}
-              placeholder='选择模型'
-              showSearch
-              disabled={!activeProfile}
-              onChange={handleModelSelect}
-              options={modelOptions.map((model) => ({ value: model, label: model }))}
-            />
+            <Popover
+              trigger='click'
+              placement='top'
+              open={servicePopoverOpen}
+              onOpenChange={setServicePopoverOpen}
+              content={
+                <div className='w-64 space-y-2'>
+                  <div className='space-y-1'>
+                    <div className='text-[11px] text-base-content/50'>供应商</div>
+                    <Select
+                      size='small'
+                      className='w-full'
+                      value={activeProfile?.id}
+                      placeholder='选择 AI 供应商'
+                      disabled={!settings || settings.profiles.length === 0}
+                      onChange={handleProfileSelect}
+                      options={(settings?.profiles ?? []).map((profile) => ({
+                        value: profile.id,
+                        label: profile.name
+                      }))}
+                    />
+                  </div>
+                  <div className='space-y-1'>
+                    <div className='text-[11px] text-base-content/50'>模型</div>
+                    <Select
+                      size='small'
+                      className='w-full'
+                      value={activeModel || undefined}
+                      placeholder='选择模型'
+                      showSearch
+                      disabled={!activeProfile}
+                      onChange={handleModelSelect}
+                      options={modelOptions.map((model) => ({ value: model, label: model }))}
+                    />
+                  </div>
+                </div>
+              }
+            >
+              <button
+                type='button'
+                className='min-w-0 flex-1 truncate text-left text-[11px] text-base-content/45'
+              >
+                {activeProfile
+                  ? `${activeProfile.name} · ${activeModel || '未选择模型'}`
+                  : '未配置 AI 服务'}
+              </button>
+            </Popover>
             <Tooltip title='管理 AI 服务、密钥与模型'>
               <Button
                 size='small'
@@ -2044,44 +2171,8 @@ export const AIWritingPanel = ({
               还没有 AI 服务，点击右侧设置按钮添加供应商与模型
             </div>
           )}
-          {/* Agent 模式：允许读取章节/设定，并在确认后写入正文 */}
-          <div className='flex items-center justify-between text-[11px] text-gray-500'>
-            <Tooltip title='允许 AI 读取章节、搜索前文与设定库；写入正文前会先请求确认'>
-              <span>Agent 工具</span>
-            </Tooltip>
-            <Switch
-              size='small'
-              checked={generation.agentMode}
-              onChange={(checked) => updateGeneration({ agentMode: checked })}
-            />
-          </div>
-          {/* 关系图：把当前章节对应版本的关系资料加入系统提示 */}
-          <div className='flex items-center justify-between text-[11px] text-gray-500'>
-            <Tooltip title='把当前小说的关系图（按当前章节版本）作为写作参考资料，帮助保持人物关系一致'>
-              <span>使用关系图</span>
-            </Tooltip>
-            <Switch size='small' checked={useRelations} onChange={updateUseRelations} />
-          </div>
-          {/* 大纲：把全书总大纲与当前卷大纲加入系统提示 */}
-          <div className='flex items-center justify-between text-[11px] text-gray-500'>
-            <Tooltip
-              title={
-                hasOutline
-                  ? '把全书总大纲与当前卷大纲作为写作背景，帮助保持情节一致'
-                  : '尚未填写总大纲或当前卷大纲'
-              }
-            >
-              <span className={hasOutline ? '' : 'text-gray-300'}>使用大纲</span>
-            </Tooltip>
-            <Switch
-              size='small'
-              checked={hasOutline && useOutline}
-              disabled={!hasOutline}
-              onChange={updateUseOutline}
-            />
-          </div>
           {/* 长期写作偏好：每次请求自动携带 */}
-          <div className='flex items-center justify-between gap-2 text-[11px] text-gray-500'>
+          <div className='flex items-center justify-between gap-2 text-[11px] text-base-content/60'>
             <Tooltip title={memory || '未设置长期写作偏好'}>
               <span className='min-w-0 truncate'>
                 写作偏好{memory ? `：${memory.replace(/\s+/g, ' ').slice(0, 12)}…` : '（未设置）'}
@@ -2121,123 +2212,6 @@ export const AIWritingPanel = ({
                 编辑
               </Button>
             </Popover>
-          </div>
-          {/* 上下文设置：默认折叠，收起时显示当前摘要 */}
-          <div className='rounded-md border border-gray-200 bg-gray-50/70'>
-            <button
-              type='button'
-              className='flex w-full items-center justify-between gap-2 px-2 py-1 text-left text-[11px] text-gray-500'
-              onClick={() => setContextExpanded((prev) => !prev)}
-            >
-              <span className='truncate'>上下文：{contextSummary}</span>
-              <span className='shrink-0 text-indigo-500'>
-                {contextExpanded ? '收起' : '调整'}
-              </span>
-            </button>
-            {contextExpanded && (
-              <div className='space-y-2 border-t border-gray-200 px-2 py-2'>
-                <div className='grid grid-cols-2 gap-2'>
-                  <label className='flex min-w-0 items-center gap-1 text-[11px] text-gray-500'>
-                    <span className='shrink-0'>前文</span>
-                    <Select
-                      size='small'
-                      className='min-w-0 flex-1'
-                      value={context.beforeLength}
-                      onChange={(value: number) => updateContext({ beforeLength: value })}
-                      options={AI_WRITING_BEFORE_LENGTH_OPTIONS.map((value) => ({
-                        value,
-                        label: String(value)
-                      }))}
-                    />
-                  </label>
-                  <label className='flex min-w-0 items-center gap-1 text-[11px] text-gray-500'>
-                    <span className='shrink-0'>后文</span>
-                    <Select
-                      size='small'
-                      className='min-w-0 flex-1'
-                      value={context.afterLength}
-                      onChange={(value: number) => updateContext({ afterLength: value })}
-                      options={AI_WRITING_AFTER_LENGTH_OPTIONS.map((value) => ({
-                        value,
-                        label: value === 0 ? '不带' : String(value)
-                      }))}
-                    />
-                  </label>
-                </div>
-                <label className='flex items-center gap-1 text-[11px] text-gray-500'>
-                  <span className='shrink-0'>历史</span>
-                  <Select
-                    size='small'
-                    className='min-w-0 flex-1'
-                    value={context.historyLimit}
-                    onChange={(value: number) => updateContext({ historyLimit: value })}
-                    options={AI_WRITING_HISTORY_OPTIONS.map((value) => ({
-                      value,
-                      label: value === 0 ? '仅本次' : `${value} 条`
-                    }))}
-                  />
-                </label>
-                <div className='flex items-center justify-between text-[11px] text-gray-500'>
-                  <span>附带章节标题</span>
-                  <Switch
-                    size='small'
-                    checked={context.includeChapterTitle}
-                    onChange={(checked) => updateContext({ includeChapterTitle: checked })}
-                  />
-                </div>
-                <div className='flex items-center justify-between text-[11px] text-gray-500'>
-                  <Tooltip
-                    title={
-                      selectionForced
-                        ? '润色、扩写、缩写必须参考选中文本'
-                        : '关闭后自由/续写模式不发送选中文本'
-                    }
-                  >
-                    <span>参考选中文本{selectionForced ? '（当前模式必选）' : ''}</span>
-                  </Tooltip>
-                  <Switch
-                    size='small'
-                    checked={context.includeSelection || selectionForced}
-                    disabled={selectionForced}
-                    onChange={(checked) => updateContext({ includeSelection: checked })}
-                  />
-                </div>
-                {/* 生成参数：温度与最大输出 */}
-                <div className='grid grid-cols-2 gap-2'>
-                  <label className='flex min-w-0 items-center gap-1 text-[11px] text-gray-500'>
-                    <span className='shrink-0'>温度</span>
-                    <Select
-                      size='small'
-                      className='min-w-0 flex-1'
-                      value={generation.temperature}
-                      onChange={(value: number) => updateGeneration({ temperature: value })}
-                      options={AI_WRITING_TEMPERATURE_OPTIONS.map((value) => ({
-                        value,
-                        label: String(value)
-                      }))}
-                    />
-                  </label>
-                  <label className='flex min-w-0 items-center gap-1 text-[11px] text-gray-500'>
-                    <span className='shrink-0'>最大输出</span>
-                    <Select
-                      size='small'
-                      className='min-w-0 flex-1'
-                      value={generation.maxTokens}
-                      onChange={(value: number) => updateGeneration({ maxTokens: value })}
-                      options={AI_WRITING_MAX_TOKENS_OPTIONS.map((value) => ({
-                        value,
-                        label: String(value)
-                      }))}
-                    />
-                  </label>
-                </div>
-                <div className='flex justify-end'>
-                  <Button size='small' type='text' onClick={resetContext}>
-                    恢复默认上下文
-                  </Button>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </AIWritingComposer>
