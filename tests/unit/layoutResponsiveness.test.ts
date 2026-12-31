@@ -53,4 +53,13 @@ describe('主区 Tab 单行与响应式样式', () => {
     expect(editor).toContain('clampPaneWidth')
     expect(editor).toContain('MIN_VISIBLE_PANE_WIDTH')
   })
+
+  it('编辑器顶部工具栏不裁剪「辅助」下拉菜单', () => {
+    const editor = readFileSync('src/renderer/src/components/NovelEditor.tsx', 'utf8')
+    // 工具栏行不得使用 overflow 滚动容器，否则 absolute 下拉会被裁剪
+    expect(editor).not.toMatch(/justify-between gap-3 overflow-x-auto whitespace-nowrap/)
+    // 下拉菜单仍挂在 relative 容器内，向工具栏下方展开
+    expect(editor).toContain('<div className="relative">')
+    expect(editor).toContain('absolute right-0 top-full z-50 mt-2 w-72')
+  })
 })

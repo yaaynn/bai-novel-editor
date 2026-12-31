@@ -595,14 +595,14 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
 
     return (
       <div className="h-full w-full min-w-0 overflow-hidden flex flex-col">
-        {/* 工具栏 */}
-        <div className="flex min-w-0 items-center justify-between gap-3 overflow-x-auto whitespace-nowrap px-4 py-2 bg-base-300 border-b border-base-300">
-          <div className="flex min-w-0 items-center gap-2">
+        {/* 工具栏：禁止 overflow 滚动，否则「辅助」按钮的 absolute 下拉会被裁剪 */}
+        <div className="flex min-w-0 items-center justify-between gap-3 px-4 py-2 bg-base-300 border-b border-base-300">
+          <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
             <span className="truncate font-medium text-base-content">
               {props.chapterInfo.title}
             </span>
             {isDirty && (
-              <span className="text-xs text-orange-500 bg-orange-100 px-2 py-0.5 rounded">
+              <span className="shrink-0 text-xs text-orange-500 bg-orange-100 px-2 py-0.5 rounded">
                 未保存
               </span>
             )}
