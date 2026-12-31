@@ -18,3 +18,29 @@ describe('卷/章节树右键菜单', () => {
     expect(source).toContain("document.addEventListener('scroll', close, true)")
   })
 })
+
+describe('章节侧栏头部紧凑工具栏', () => {
+  const sidebar = readFileSync('src/renderer/src/components/NovelEditorWithSidebar.tsx', 'utf8')
+
+  it('头部按钮为 VSCode 式 icon-only 紧凑按钮', () => {
+    expect(sidebar).toContain('role="toolbar"')
+    expect(sidebar).toContain('aria-label="小说设置"')
+    expect(sidebar).toContain('aria-label="新建章节"')
+    expect(sidebar).toContain('aria-label="新建卷"')
+    expect(sidebar).toContain('aria-label="关系图"')
+    expect(sidebar).toContain('aria-label="大纲"')
+  })
+
+  it('头部不再使用带文字的大按钮', () => {
+    expect(sidebar).not.toMatch(/<SettingOutlined \/>\s*设置/)
+    expect(sidebar).not.toMatch(/<PlusOutlined \/>\s*新建章节/)
+    expect(sidebar).not.toMatch(/<ApartmentOutlined \/>\s*关系图/)
+    expect(sidebar).not.toMatch(/<ProfileOutlined \/>\s*大纲/)
+    expect(sidebar).not.toMatch(/导出中…/)
+  })
+
+  it('提供 FolderPlusOutlined 图标用于新建卷', () => {
+    const icons = readFileSync('src/renderer/src/components/icons.tsx', 'utf8')
+    expect(icons).toContain('FolderPlusOutlined')
+  })
+})

@@ -22,6 +22,7 @@ import {
   mdiFileOutline,
   mdiFolderOpenOutline,
   mdiFolderOutline,
+  mdiFolderPlusOutline,
   mdiFormatBold,
   mdiFormatItalic,
   mdiFormatListBulleted,
@@ -64,6 +65,7 @@ const createIcon = (path: string, name: string): ComponentType<MappedIconProps> 
 
 export const FolderOutlined = createIcon(mdiFolderOutline, 'FolderOutlined')
 export const FolderOpenOutlined = createIcon(mdiFolderOpenOutline, 'FolderOpenOutlined')
+export const FolderPlusOutlined = createIcon(mdiFolderPlusOutline, 'FolderPlusOutlined')
 export const LoadingOutlined = createIcon(mdiLoading, 'LoadingOutlined')
 export const SwapOutlined = createIcon(mdiSwapHorizontal, 'SwapOutlined')
 export const UserOutlined = createIcon(mdiAccountOutline, 'UserOutlined')

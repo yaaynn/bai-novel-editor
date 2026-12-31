@@ -16,8 +16,10 @@ import { ModalDialog } from './ModalDialog'
 import {
   SettingOutlined,
   SearchOutlined,
+  LoadingOutlined,
   FolderOutlined,
   FolderOpenOutlined,
+  FolderPlusOutlined,
   FileTextOutlined,
   PlusOutlined,
   ExportOutlined,
@@ -809,48 +811,71 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
 
     const sidebarContent = (
       <div className="flex h-full min-w-0 flex-col overflow-hidden border-r border-base-300 bg-base-100">
-        <div className="p-2 border-b border-base-300 flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-sm" onClick={() => props.onOpenSettings?.()}>
+        {/* VSCode 式紧凑图标工具栏：icon-only 按钮，悬停显示名称 */}
+        <div
+          role="toolbar"
+          aria-label="章节面板操作"
+          className="flex h-9 shrink-0 items-center gap-1 border-b border-base-300 px-2"
+        >
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs btn-square text-base-content/70"
+            title="小说设置"
+            aria-label="小说设置"
+            onClick={() => props.onOpenSettings?.()}
+          >
             <SettingOutlined />
-            设置
-          </button>
-          <button type="button" className="btn btn-sm" onClick={handleQuickAddChapter}>
-            <PlusOutlined />
-            新建章节
           </button>
           <button
             type="button"
-            className="btn btn-ghost btn-sm"
+            className="btn btn-ghost btn-xs btn-square text-base-content/70"
+            title="新建章节"
+            aria-label="新建章节"
+            onClick={handleQuickAddChapter}
+          >
+            <PlusOutlined />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-xs btn-square text-base-content/70"
+            title="新建卷"
+            aria-label="新建卷"
             onClick={() => openDialog({ type: 'newVolume' }, '新卷')}
           >
-            新建卷
+            <FolderPlusOutlined />
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-ghost btn-xs btn-square text-base-content/70"
+            title="关系图"
+            aria-label="关系图"
             onClick={() => {
               setChapterDrawerOpen(false)
               props.onOpenRelations?.(selectedChapterId)
             }}
           >
             <ApartmentOutlined />
-            关系图
           </button>
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-ghost btn-xs btn-square text-base-content/70"
+            title="大纲"
+            aria-label="大纲"
             onClick={() => {
               setOutlineVolumeId(null)
               setOutlineOpen(true)
             }}
           >
             <ProfileOutlined />
-            大纲
           </button>
-          <details className="dropdown">
-            <summary className="btn btn-sm" aria-label="导出小说">
-              <ExportOutlined />
-              {exporting ? '导出中…' : '导出'}
+          <span className="min-w-0 flex-1" />
+          <details className="dropdown dropdown-end" onClick={(event) => event.stopPropagation()}>
+            <summary
+              className="btn btn-ghost btn-xs btn-square list-none text-base-content/70"
+              title="导出"
+              aria-label="导出小说"
+            >
+              {exporting ? <LoadingOutlined className="animate-spin" /> : <ExportOutlined />}
             </summary>
             <ul className="menu dropdown-content z-20 w-48 rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
               {(['md', 'txt', 'docx'] as ExportFormat[]).map((format) => (
