@@ -45,6 +45,8 @@ export const LocalStorageKeys = {
   SAY_TOOL_DRAFT: 'SAY_TOOL_DRAFT',
   // 随机工具设置（数字范围、列表内容、骰子设置）
   RANDOM_TOOL_STATE: 'RANDOM_TOOL_STATE',
+  // 系统面板工具草稿、格式与自定义模板
+  SYSTEM_PANEL_TOOL_STATE: 'SYSTEM_PANEL_TOOL_STATE',
   // 编辑器底部快捷符号条的符号列表
   SYMBOL_BAR_ITEMS: 'SYMBOL_BAR_ITEMS',
   // 章节面板宽度（像素）：拖拽调整后保存

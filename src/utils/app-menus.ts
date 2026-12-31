@@ -49,6 +49,7 @@ export const AppMenuKeys = {
   createNameTool: 'create-name-tool',
   sayTool: 'say-tool',
   randomTool: 'random-tool',
+  systemPanelTool: 'system-panel-tool',
   pluginsManager: 'plugins:manager',
   pluginsOpenDirectory: 'plugins:open-directory',
   pluginsRefresh: 'plugins:refresh',
@@ -141,7 +142,8 @@ export const appMenus: AppMenuGroup[] = [
     children: [
       { key: AppMenuKeys.createNameTool, label: '起名工具' },
       { key: AppMenuKeys.sayTool, label: '说话工具' },
-      { key: AppMenuKeys.randomTool, label: '随机工具' }
+      { key: AppMenuKeys.randomTool, label: '随机工具' },
+      { key: AppMenuKeys.systemPanelTool, label: '系统面板工具' }
     ]
   },
   {

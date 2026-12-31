@@ -188,6 +188,9 @@ function App(): JSX.Element {
       case 'random-tool':
         core.bus.emit('top-toolbar:window:open', { key, name: '随机工具' })
         break
+      case 'system-panel-tool':
+        core.bus.emit('top-toolbar:window:open', { key, name: '系统面板工具' })
+        break
       case 'plugins:manager':
         // 由插件 Provider 打开管理弹窗
         core.bus.emit('plugins:manager:open')
