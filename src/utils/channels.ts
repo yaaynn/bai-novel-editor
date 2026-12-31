@@ -57,5 +57,10 @@ export const channels = {
   UPDATE_OPEN_RELEASES: 'update-open-releases',
   UPDATE_STATUS: 'update-status',
   // 主题：同步原生窗口边框与系统菜单的明暗外观
-  SET_NATIVE_THEME: 'set-native-theme'
+  SET_NATIVE_THEME: 'set-native-theme',
+  // 软件设置窗口：打开窗口、读取/保存与跨窗口广播
+  APP_SETTINGS_OPEN: 'app-settings-open',
+  APP_SETTINGS_GET: 'app-settings-get',
+  APP_SETTINGS_SAVE: 'app-settings-save',
+  APP_SETTINGS_CHANGED: 'app-settings-changed'
 }

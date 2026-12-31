@@ -41,6 +41,7 @@ export const AppMenuKeys = {
   exportTxt: 'file:export-txt',
   exportDocx: 'file:export-docx',
   exportPicker: 'file:export-picker',
+  appSettings: 'file:app-settings',
   quit: 'file:quit',
   saveChapter: 'edit:save',
   quickPlot: 'edit:quick-plot',
@@ -92,6 +93,8 @@ export const appMenus: AppMenuGroup[] = [
         accelerator: 'CmdOrCtrl+Shift+E'
       },
       { key: 'file:divider-3', type: 'separator' },
+      { key: AppMenuKeys.appSettings, label: '软件设置…', accelerator: 'CmdOrCtrl+,' },
+      { key: 'file:divider-4', type: 'separator' },
       // macOS 的 Cmd+Q 由应用菜单的系统“退出”项提供，这里不重复绑定快捷键
       { key: AppMenuKeys.quit, label: '退出' }
     ]
