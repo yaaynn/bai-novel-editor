@@ -8,8 +8,9 @@
 }
 
 * {
+  /* --app-ui-font 由软件设置窗口注入；未设置时回退内置字体栈 */
   font-family:
-    '得意黑',
+    var(--app-ui-font, '得意黑'),
     -apple-system,
     BlinkMacSystemFont,
     'Segoe UI',
