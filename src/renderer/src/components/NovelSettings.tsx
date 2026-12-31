@@ -396,11 +396,16 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
         title="封面预览"
         onClose={() => setCoverPreviewOpen(false)}
       >
-        <img
-          src={coverUrl}
-          alt="封面预览"
-          className="mx-auto max-h-[70vh] max-w-full object-contain"
-        />
+        {/* 无封面时 coverUrl 为空字符串，渲染 src="" 会触发浏览器整页重载警告 */}
+        {coverUrl ? (
+          <img
+            src={coverUrl}
+            alt="封面预览"
+            className="mx-auto max-h-[70vh] max-w-full object-contain"
+          />
+        ) : (
+          <span className="text-sm text-ai-muted">暂无封面</span>
+        )}
       </ModalDialog>
     </ModalDialog>
   )
