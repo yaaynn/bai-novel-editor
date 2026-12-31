@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   applyQuickPlotStreamEvent,
   buildQuickPlotRequest,
-  resolveQuickPlotTarget
+  consumeQuickPlotStreamEvent,
+  resolveQuickPlotTarget,
+  stopQuickPlotSession
 } from '../../src/renderer/src/utils/quickPlot'
 
 const settings = {
@@ -91,5 +93,37 @@ describe('快速剧情请求', () => {
     expect(
       applyQuickPlotStreamEvent(added, { requestId: 'r1', type: 'error', error: '网络错误' }, 'r1')
     ).toEqual({ text: '风起', status: 'error', error: '网络错误' })
+  })
+
+  it('点击停止后保留半截草稿并结束生成状态', () => {
+    const session = {
+      requestId: 'r1',
+      state: { text: '风起', status: 'streaming' as const }
+    }
+    expect(stopQuickPlotSession(session)).toEqual({
+      requestId: null,
+      state: { text: '风起', status: 'stopped' }
+    })
+  })
+
+  it('并发流的终止事件不会清空当前活动请求', () => {
+    const session = {
+      requestId: 'r1',
+      state: { text: '风起', status: 'streaming' as const }
+    }
+    const foreign = consumeQuickPlotStreamEvent(session, {
+      requestId: 'panel-stream',
+      type: 'done',
+      text: '另一路回复'
+    })
+    expect(foreign).toBe(session)
+    const stopped = consumeQuickPlotStreamEvent(session, {
+      requestId: 'r1',
+      type: 'stopped'
+    })
+    expect(stopped).toEqual({
+      requestId: null,
+      state: { text: '风起', status: 'stopped' }
+    })
   })
 })

@@ -19,9 +19,10 @@ import {
   type AIWritingReference
 } from '../../../utils/ai-writing'
 import {
-  applyQuickPlotStreamEvent,
   buildQuickPlotRequest,
+  consumeQuickPlotStreamEvent,
   resolveQuickPlotTarget,
+  stopQuickPlotSession,
   type QuickPlotStreamState
 } from '../utils/quickPlot'
 
@@ -151,6 +152,7 @@ export const QuickPlotPalette = ({
   const [snapshot, setSnapshot] = useState<EditorSelectionSnapshot | null>(null)
   const [config, setConfig] = useState<QuickPlotConfig>(() => loadQuickPlotConfig(novelPath))
   const activeRequestIdRef = useRef<string | null>(null)
+  const streamRef = useRef<QuickPlotStreamState | null>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const resultRef = useRef<HTMLDivElement>(null)
 
@@ -159,6 +161,24 @@ export const QuickPlotPalette = ({
     for (const type of lore?.types ?? []) map.set(type.key, type.label || type.key)
     return map
   }, [lore])
+
+  const setStreamState = useCallback((next: QuickPlotStreamState | null): void => {
+    streamRef.current = next
+    setStream(next)
+  }, [])
+
+  // 点击「停止」：取消流并保留已生成的半截草稿，避免卡在生成中
+  const stopGeneration = useCallback((): void => {
+    const requestId = activeRequestIdRef.current
+    if (!requestId) return
+    void window.api.cancelWritingStream(requestId)
+    const session = stopQuickPlotSession({
+      requestId,
+      state: streamRef.current ?? { text: '', status: 'streaming' }
+    })
+    activeRequestIdRef.current = session.requestId
+    setStreamState(session.state)
+  }, [setStreamState])
 
   const cancelActive = useCallback((): void => {
     const requestId = activeRequestIdRef.current
@@ -180,7 +200,7 @@ export const QuickPlotPalette = ({
 
     setSnapshot(bridge.getSelectionSnapshot(AI_WRITING_MAX_CONTEXT_LENGTH))
     setInput('')
-    setStream(null)
+    setStreamState(null)
     setConfig(loadQuickPlotConfig(novelPath))
     requestAnimationFrame(() => inputRef.current?.focus())
 
@@ -198,19 +218,21 @@ export const QuickPlotPalette = ({
       cancelled = true
       cancelActive()
     }
-  }, [open, bridge, novelPath, cancelActive])
+  }, [open, bridge, novelPath, cancelActive, setStreamState])
 
-  // 订阅流式事件，只归并当前请求的事件
+  // 订阅流式事件：先校验 requestId，终止事件只清空当前请求的 id
   useEffect(() => {
     return window.api.onWritingStreamEvent((event) => {
       const activeRequestId = activeRequestIdRef.current
       if (!activeRequestId) return
-      if (event.type === 'done' || event.type === 'stopped' || event.type === 'error') {
-        activeRequestIdRef.current = null
-      }
-      setStream((prev) => (prev ? applyQuickPlotStreamEvent(prev, event, activeRequestId) : prev))
+      const session = consumeQuickPlotStreamEvent(
+        { requestId: activeRequestId, state: streamRef.current ?? { text: '', status: 'streaming' } },
+        event
+      )
+      activeRequestIdRef.current = session.requestId
+      if (session.state !== streamRef.current) setStreamState(session.state)
     })
-  }, [])
+  }, [setStreamState])
 
   // 结果流式增长时自动滚到底部
   useEffect(() => {
@@ -258,20 +280,22 @@ export const QuickPlotPalette = ({
     })
 
     activeRequestIdRef.current = requestId
-    setStream({ text: '', status: 'streaming' })
+    setStreamState({ text: '', status: 'streaming' })
     try {
       const result = await window.api.startWritingStream(request)
-      if (!result.success) {
+      if (!result.success && activeRequestIdRef.current === requestId) {
         activeRequestIdRef.current = null
-        setStream({ text: '', status: 'error', error: result.error || 'AI 写作失败' })
+        setStreamState({ text: '', status: 'error', error: result.error || 'AI 写作失败' })
       }
     } catch (error) {
-      activeRequestIdRef.current = null
-      setStream({
-        text: '',
-        status: 'error',
-        error: error instanceof Error ? error.message : 'AI 写作失败'
-      })
+      if (activeRequestIdRef.current === requestId) {
+        activeRequestIdRef.current = null
+        setStreamState({
+          text: '',
+          status: 'error',
+          error: error instanceof Error ? error.message : 'AI 写作失败'
+        })
+      }
     }
   }
 
@@ -349,7 +373,7 @@ export const QuickPlotPalette = ({
               Enter 生成 · Shift+Enter 换行 · @设定
             </span>
             {streaming ? (
-              <button type='button' className='btn btn-error btn-sm' onClick={cancelActive}>
+              <button type='button' className='btn btn-error btn-sm' onClick={stopGeneration}>
                 停止
               </button>
             ) : (

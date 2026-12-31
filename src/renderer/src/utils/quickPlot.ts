@@ -95,6 +95,12 @@ export interface QuickPlotStreamState {
   error?: string
 }
 
+/** 浮层的流会话：活动请求 id 与当前流式状态 */
+export interface QuickPlotStreamSession {
+  requestId: string | null
+  state: QuickPlotStreamState
+}
+
 /** 归并当前请求的流事件；非当前请求或工具/提示事件原样忽略 */
 export function applyQuickPlotStreamEvent(
   state: QuickPlotStreamState,
@@ -115,4 +121,23 @@ export function applyQuickPlotStreamEvent(
     default:
       return state
   }
+}
+
+/** 用户点击「停止」：取消活动请求，但保留已生成的半截草稿并结束 streaming 状态 */
+export function stopQuickPlotSession(session: QuickPlotStreamSession): QuickPlotStreamSession {
+  return {
+    requestId: null,
+    state: { text: session.state.text, status: 'stopped' }
+  }
+}
+
+/** 按 requestId 隔离并归并事件；仅当前请求的终止事件清空活动请求 id */
+export function consumeQuickPlotStreamEvent(
+  session: QuickPlotStreamSession,
+  event: AIWritingStreamEvent
+): QuickPlotStreamSession {
+  if (!session.requestId || event.requestId !== session.requestId) return session
+  const state = applyQuickPlotStreamEvent(session.state, event, session.requestId)
+  const terminal = event.type === 'done' || event.type === 'stopped' || event.type === 'error'
+  return { requestId: terminal ? null : session.requestId, state }
 }
