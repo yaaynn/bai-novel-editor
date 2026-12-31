@@ -714,10 +714,18 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
           try {
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
-            return await window.api.updateChapterFile(
-              `${settingsModal.folderPath}/.chapter`,
+            const chapterFilePath = `${settingsModal.folderPath}/.chapter`
+            const success = await window.api.updateChapterFile(
+              chapterFilePath,
               JSON.stringify(data, null, 2)
             )
+            if (success) {
+              core.bus.emit('novel-settings:saved', {
+                chapterFilePath,
+                data
+              })
+            }
+            return success
           } catch (error) {
             console.error('保存小说设置失败:', error)
             return false

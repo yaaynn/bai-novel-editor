@@ -934,6 +934,23 @@ export const MainEditWindow = (): JSX.Element => {
     }
   }, [activeTabKey, tabs, closeTab, core, exportActiveNovel, openExportPicker, flushLoreSave])
 
+  // 资源管理器或外部入口保存小说设置后，同步已打开标签的内存数据
+  useEffect(() => {
+    const handleNovelSettingsSaved = ({ chapterFilePath, data }: {
+      chapterFilePath: string
+      data: ChapterFile
+    }): void => {
+      setTabs(prev => prev.map(tab =>
+        tab.chapterFilePath === chapterFilePath
+          ? { ...tab, title: data.name, chapterData: data }
+          : tab
+      ))
+    }
+
+    core.bus.on('novel-settings:saved', handleNovelSettingsSaved)
+    return () => core.bus.off('novel-settings:saved', handleNovelSettingsSaved)
+  }, [core])
+
   // 快捷键 Ctrl/Cmd + Shift + E：打开导出格式选择弹窗
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {

@@ -151,6 +151,9 @@ function toLowerChineseNumber(number: number): string {
   if (number < 100) {
     const ten = Math.floor(number / 10)
     const rest = number % 10
+    if (ten === 1) {
+      return rest ? `十${digits[rest]}` : '十'
+    }
     return `${ten === 1 ? '' : digits[ten]}十${rest ? digits[rest] : ''}`
   }
   if (number < 1000) {
@@ -158,6 +161,8 @@ function toLowerChineseNumber(number: number): string {
     const rest = number % 100
     if (!rest) return `${digits[hundred]}百`
     if (rest < 10) return `${digits[hundred]}百零${digits[rest]}`
+    if (rest === 10) return `${digits[hundred]}百一十`
+    if (rest < 20) return `${digits[hundred]}百一${toLowerChineseNumber(rest)}`
     return `${digits[hundred]}百${toLowerChineseNumber(rest)}`
   }
   if (number < 10000) {

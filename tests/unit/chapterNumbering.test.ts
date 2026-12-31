@@ -38,6 +38,8 @@ describe('章节编号', () => {
   it('支持简体中文数字格式', () => {
     expect(formatChapterNumber(3, 'chinese-lower')).toBe('第三章')
     expect(formatChapterNumber(11, 'chinese-lower')).toBe('第十一章')
+    expect(formatChapterNumber(110, 'chinese-lower')).toBe('第一百一十章')
+    expect(formatChapterNumber(1010, 'chinese-lower')).toBe('第一千零十章')
     expect(formatChapterNumber(1001, 'chinese-lower')).toBe('第一千零一章')
   })
 

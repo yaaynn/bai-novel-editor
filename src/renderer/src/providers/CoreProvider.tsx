@@ -6,6 +6,7 @@ import { HookAPI } from 'antd/es/modal/useModal'
 import { MessageInstance } from 'antd/es/message/interface'
 // 导出格式类型（与主进程导出逻辑共用）
 import type { ExportFormat } from '../../../utils/novel-export'
+import type { ChapterFile } from '../types/novel'
 
 export type BusEvents = {
   'explorer:file:click': TreeDataNode
@@ -30,6 +31,8 @@ export type BusEvents = {
   // 插件：打开管理弹窗 / 重新扫描
   'plugins:manager:open': void
   'plugins:refresh': void
+  // 小说设置保存后同步已打开的小说标签内存数据
+  'novel-settings:saved': { chapterFilePath: string; data: ChapterFile }
 }
 // 创建一个 Context
 const CoreContext = createContext<CoreProviderType | undefined>(void 0)

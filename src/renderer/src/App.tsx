@@ -412,10 +412,17 @@ function App(): JSX.Element {
           try {
             // eslint-disable-next-line @typescript-eslint/ban-ts-comment
             // @ts-ignore
-            return await window.api.updateChapterFile(
+            const success = await window.api.updateChapterFile(
               novelSettings.chapterFilePath,
               JSON.stringify(data, null, 2)
             )
+            if (success) {
+              core.bus.emit('novel-settings:saved', {
+                chapterFilePath: novelSettings.chapterFilePath,
+                data
+              })
+            }
+            return success
           } catch (error) {
             console.error('保存小说设置失败:', error)
             return false
