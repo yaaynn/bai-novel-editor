@@ -55,4 +55,4 @@ export const LocalStorageKeys = {
   AI_WRITING_PANEL_WIDTH: 'AI_WRITING_PANEL_WIDTH',
   // 资源管理器是否可见：收起/展开后保存
   EXPLORER_VISIBLE: 'EXPLORER_VISIBLE'
-};
+}

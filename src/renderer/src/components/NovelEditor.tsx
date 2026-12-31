@@ -598,7 +598,9 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
         {/* 工具栏 */}
         <div className="flex min-w-0 items-center justify-between gap-3 overflow-x-auto whitespace-nowrap px-4 py-2 bg-base-300 border-b border-base-300">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate font-medium text-base-content">{props.chapterInfo.title}</span>
+            <span className="truncate font-medium text-base-content">
+              {props.chapterInfo.title}
+            </span>
             {isDirty && (
               <span className="text-xs text-orange-500 bg-orange-100 px-2 py-0.5 rounded">
                 未保存
@@ -915,10 +917,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
                   if (!resizeStart.current) return
                   setAiPanelWidth(
                     clampPaneWidth({
-                      desired:
-                        resizeStart.current.width +
-                        resizeStart.current.x -
-                        event.clientX,
+                      desired: resizeStart.current.width + resizeStart.current.x - event.clientX,
                       containerWidth,
                       minWidth: AI_PANEL_MIN_WIDTH,
                       maxWidth: AI_PANEL_MAX_WIDTH,

@@ -82,7 +82,10 @@ export interface MainEditWindowProps {
   onShowExplorer: () => void
 }
 
-export const MainEditWindow = ({ explorerVisible, onShowExplorer }: MainEditWindowProps): JSX.Element => {
+export const MainEditWindow = ({
+  explorerVisible,
+  onShowExplorer
+}: MainEditWindowProps): JSX.Element => {
   const { core } = useCore()
   // 设定库的待保存状态与当前工作区路径
   const { pending: lorePending, flushSave: flushLoreSave, workspacePath } = useLore()

@@ -1008,9 +1008,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                 if (!sidebarResizeStart.current) return
                 const nextWidth = clampPaneWidth({
                   desired:
-                    sidebarResizeStart.current.width +
-                    event.clientX -
-                    sidebarResizeStart.current.x,
+                    sidebarResizeStart.current.width + event.clientX - sidebarResizeStart.current.x,
                   containerWidth,
                   minWidth: SIDEBAR_MIN_WIDTH,
                   maxWidth: SIDEBAR_MAX_WIDTH,
