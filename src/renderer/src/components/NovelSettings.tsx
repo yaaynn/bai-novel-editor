@@ -1,8 +1,12 @@
 import { JSX, useEffect, useState } from 'react'
-import { Modal, Form, Input, Button, Upload, message, Image, Space } from 'antd'
+import { Modal, Form, Input, Button, Upload, message, Image, Space, Select } from 'antd'
 import { UploadOutlined, SaveOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { UploadProps } from 'antd'
-import { ChapterFile } from '../types/novel'
+import {
+  ChapterFile,
+  isValidChapterNumberTemplate,
+  normalizeChapterNumbering
+} from '../types/novel'
 
 interface NovelSettingsProps {
   open: boolean
@@ -13,6 +17,7 @@ interface NovelSettingsProps {
 
 export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
   const [form] = Form.useForm<ChapterFile>()
+  const chapterNumberFormat = Form.useWatch(['chapterNumbering', 'format'], form)
   const [isSaving, setIsSaving] = useState(false)
   const [coverUrl, setCoverUrl] = useState<string>('')
   const [coverFileName, setCoverFileName] = useState<string>('')
@@ -38,7 +43,8 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
       form.setFieldsValue({
         name: data.name,
         description: data.description,
-        author: data.author
+        author: data.author,
+        chapterNumbering: normalizeChapterNumbering(data.chapterNumbering)
       })
 
       // 设置封面 - 通过主进程读取图片
@@ -71,13 +77,26 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
       // @ts-ignore
       const raw = await window.api.readFile(props.chapterFilePath)
       const existing = JSON.parse(raw) as ChapterFile
+      const numbering = normalizeChapterNumbering(values.chapterNumbering)
+      if (numbering.format === 'custom') {
+        const template = numbering.template?.trim() ?? ''
+        if (!isValidChapterNumberTemplate(template)) {
+          message.error('自定义模板必须包含 {n} 编号占位符')
+          setIsSaving(false)
+          return
+        }
+        numbering.template = template
+      } else {
+        delete numbering.template
+      }
 
       const success = await props.onSave({
         ...existing,
         name: values.name,
         description: values.description || '',
         author: values.author || '',
-        cover: coverFileName || ''
+        cover: coverFileName || '',
+        chapterNumbering: numbering
       })
 
       if (success) {
@@ -221,6 +240,56 @@ export const NovelSettings = (props: NovelSettingsProps): JSX.Element => {
             showCount
           />
         </Form.Item>
+
+        <div className='mb-2 text-sm font-medium text-base-content'>章节编号</div>
+        <div className='grid grid-cols-2 gap-3'>
+          <Form.Item
+            name={['chapterNumbering', 'scope']}
+            label='编号范围'
+            initialValue='novel'
+          >
+            <Select
+              options={[
+                { value: 'novel', label: '全书连续' },
+                { value: 'volume', label: '每卷从1开始' }
+              ]}
+            />
+          </Form.Item>
+
+          <Form.Item
+            name={['chapterNumbering', 'format']}
+            label='数字格式'
+            initialValue='chinese-lower'
+          >
+            <Select
+              options={[
+                { value: 'arabic', label: '阿拉伯数字（第1章）' },
+                { value: 'chinese-lower', label: '简体中文（第一章）' },
+                { value: 'chinese-upper', label: '大写中文（第壹章）' },
+                { value: 'roman', label: '罗马数字（第I章）' },
+                { value: 'custom', label: '自定义模板' }
+              ]}
+            />
+          </Form.Item>
+        </div>
+
+        {chapterNumberFormat === 'custom' && (
+          <Form.Item
+            name={['chapterNumbering', 'template']}
+            label='自定义模板'
+            extra='使用 {n} 表示章节序号，例如：第{n}章、Chapter {n}、{n}话'
+            rules={[
+              {
+                validator: (_, value: string | undefined) =>
+                  isValidChapterNumberTemplate(value ?? '')
+                    ? Promise.resolve()
+                    : Promise.reject(new Error('模板必须包含 {n} 占位符'))
+              }
+            ]}
+          >
+            <Input placeholder='例如：第{n}章' />
+          </Form.Item>
+        )}
       </Form>
     </Modal>
   )

@@ -24,7 +24,15 @@ import {
   MenuOutlined
 } from '@ant-design/icons'
 import type { TreeDataNode, MenuProps, TreeProps } from 'antd'
-import { ChapterInfo, ChapterFile, VolumeInfo, getFlatChapterList } from '../types/novel'
+import {
+  ChapterInfo,
+  ChapterFile,
+  VolumeInfo,
+  formatChapterNumber,
+  getFlatChapterList,
+  getNextChapterNumber,
+  normalizeChapterNumbering
+} from '../types/novel'
 import type { ExportFormat } from '../../../utils/novel-export'
 import { NovelEditor, NovelEditorHandle } from './NovelEditor'
 import { NovelOutlineDrawer } from './NovelOutlineDrawer'
@@ -463,6 +471,12 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     })
   }
 
+  const buildNewChapterTitle = (volumeId: string): string => {
+    const numbering = normalizeChapterNumbering(props.chapterData.chapterNumbering)
+    const number = getNextChapterNumber(numbering, props.chapterData, volumeId)
+    return formatChapterNumber(number, numbering.format, numbering.template)
+  }
+
   // 打开“新建章节”弹窗：优先当前章节所属卷，否则第一卷
   const handleQuickAddChapter = (): void => {
     if (props.chapterData.volumes.length === 0) {
@@ -471,8 +485,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     }
     const volumeId =
       (currentChapter && volumeOfChapter.get(currentChapter.id)?.id) ?? props.chapterData.volumes[0].id
-    const chapterCount = getFlatChapterList(props.chapterData).length + 1
-    openDialog({ type: 'newChapter', volumeId }, `第${chapterCount}章`)
+    openDialog({ type: 'newChapter', volumeId }, buildNewChapterTitle(volumeId))
   }
 
   // 弹窗确认：按类型分派到对应操作
@@ -601,7 +614,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       onClick: ({ key, domEvent }) => {
         domEvent.stopPropagation()
         if (key === 'newChapter') {
-          openDialog({ type: 'newChapter', volumeId: volume.id }, '新章节')
+          openDialog(
+            { type: 'newChapter', volumeId: volume.id },
+            buildNewChapterTitle(volume.id)
+          )
         } else if (key === 'outline') {
           // 直接定位到该卷的大纲
           setOutlineVolumeId(volume.id)
@@ -672,7 +688,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       .map((volume) => ({
         key: volume.id,
         title: (
-          <div className='my-0.5 flex w-full min-w-0 cursor-pointer items-center gap-1 rounded-md bg-base-200 px-2 py-1 transition-colors hover:bg-base-300'>
+          <div className='my-0.5 flex w-full min-w-0 cursor-pointer items-center gap-1 px-2 py-1'>
             {/* 文件夹图标与卷名放在同一行；开合由 CSS 跟随展开状态切换 */}
             <span className='volume-folder-icon shrink-0'>
               <FolderOutlined className='volume-folder-closed text-yellow-500' />
@@ -746,7 +762,10 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                     className='cursor-pointer text-xs text-base-content/50 hover:text-cyan-600'
                     onClick={(event) => {
                       event.stopPropagation()
-                      openDialog({ type: 'newChapter', volumeId: volume.id }, '新章节')
+                      openDialog(
+                        { type: 'newChapter', volumeId: volume.id },
+                        buildNewChapterTitle(volume.id)
+                      )
                     }}
                   >
                     + 添加章节

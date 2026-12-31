@@ -14,6 +14,21 @@ export interface VolumeInfo {
   outline?: string
 }
 
+export type ChapterNumberingScope = 'novel' | 'volume'
+
+export type ChapterNumberingFormat =
+  | 'arabic'
+  | 'chinese-lower'
+  | 'chinese-upper'
+  | 'roman'
+  | 'custom'
+
+export interface ChapterNumbering {
+  scope: ChapterNumberingScope
+  format: ChapterNumberingFormat
+  template?: string
+}
+
 // .chapter 文件格式
 export interface ChapterFile {
   name: string
@@ -21,6 +36,8 @@ export interface ChapterFile {
   author: string
   cover?: string
   volumes: VolumeInfo[]
+  // 新建章节的标题编号规则（可选，旧文件按阿拉伯数字全书连续兼容）
+  chapterNumbering?: ChapterNumbering
   // 兼容旧版本：如果没有 volumes，使用 chapters
   chapters?: ChapterInfo[]
   // 当前打开的章节 ID
@@ -104,6 +121,118 @@ export function getFlatChapterList(chapterFile: ChapterFile): ChapterInfo[] {
   return chapterFile.chapters || []
 }
 
+export function normalizeChapterNumbering(
+  numbering?: Partial<ChapterNumbering>
+): ChapterNumbering {
+  const scope = numbering?.scope === 'volume' ? 'volume' : 'novel'
+  const allowedFormats: ChapterNumberingFormat[] = [
+    'arabic',
+    'chinese-lower',
+    'chinese-upper',
+    'roman',
+    'custom'
+  ]
+  const format = allowedFormats.includes(numbering?.format as ChapterNumberingFormat)
+    ? (numbering?.format as ChapterNumberingFormat)
+    : 'arabic'
+  const template =
+    typeof numbering?.template === 'string' ? numbering.template : undefined
+  return template ? { scope, format, template } : { scope, format }
+}
+
+export function isValidChapterNumberTemplate(template: string): boolean {
+  return typeof template === 'string' && template.includes('{n}')
+}
+
+function toLowerChineseNumber(number: number): string {
+  if (!Number.isSafeInteger(number) || number <= 0) return String(number)
+  const digits = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九']
+  if (number < 10) return digits[number]
+  if (number < 100) {
+    const ten = Math.floor(number / 10)
+    const rest = number % 10
+    return `${ten === 1 ? '' : digits[ten]}十${rest ? digits[rest] : ''}`
+  }
+  if (number < 10000) {
+    let result = ''
+    const thousands = Math.floor(number / 1000)
+    const hundreds = Math.floor((number % 1000) / 100)
+    const tens = Math.floor((number % 100) / 10)
+    const ones = number % 10
+    if (thousands) result += `${digits[thousands]}千`
+    if (hundreds) result += `${digits[hundreds]}百`
+    else if (thousands) result += '零'
+    if (tens) result += `${tens === 1 && !thousands && !hundreds ? '' : digits[tens]}十`
+    else if ((hundreds || thousands) && ones) result += '零'
+    if (ones) result += digits[ones]
+    return result
+  }
+  return String(number)
+}
+
+function toUpperChineseNumber(number: number): string {
+  const lower = toLowerChineseNumber(number)
+  return lower
+    .replaceAll('一', '壹')
+    .replaceAll('二', '贰')
+    .replaceAll('三', '叁')
+    .replaceAll('四', '肆')
+    .replaceAll('五', '伍')
+    .replaceAll('六', '陆')
+    .replaceAll('七', '柒')
+    .replaceAll('八', '捌')
+    .replaceAll('九', '玖')
+    .replaceAll('十', '拾')
+    .replaceAll('百', '佰')
+    .replaceAll('千', '仟')
+    .replaceAll('万', '万')
+}
+
+function toRomanNumber(number: number): string {
+  if (!Number.isSafeInteger(number) || number <= 0) return String(number)
+  if (number > 3999) return String(number)
+  const values = [1000, 900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+  const numerals = ['M', 'CM', 'D', 'CD', 'C', 'XC', 'L', 'XL', 'X', 'IX', 'V', 'IV', 'I']
+  let remaining = number
+  let result = ''
+  values.forEach((value, index) => {
+    while (remaining >= value) {
+      result += numerals[index]
+      remaining -= value
+    }
+  })
+  return result
+}
+
+export function formatChapterNumber(
+  number: number,
+  format: ChapterNumberingFormat,
+  template?: string
+): string {
+  if (format === 'custom') {
+    const safeTemplate = isValidChapterNumberTemplate(template ?? '')
+      ? template!
+      : '第{n}章'
+    return safeTemplate.replaceAll('{n}', String(number))
+  }
+  if (format === 'chinese-lower') return `第${toLowerChineseNumber(number)}章`
+  if (format === 'chinese-upper') return `第${toUpperChineseNumber(number)}章`
+  if (format === 'roman') return `第${toRomanNumber(number)}章`
+  return `第${number}章`
+}
+
+export function getNextChapterNumber(
+  numbering: ChapterNumbering,
+  chapterFile: ChapterFile,
+  volumeId: string
+): number {
+  if (numbering.scope === 'volume') {
+    const volume = chapterFile.volumes.find((item) => item.id === volumeId)
+    return (volume?.chapters.length ?? 0) + 1
+  }
+  return getFlatChapterList(chapterFile).length + 1
+}
+
 // 获取章节文件夹的元数据
 export async function parseChapterFile(content: string): Promise<ChapterFile> {
   try {
@@ -126,7 +255,11 @@ export function createDefaultChapterFile(novelName: string): ChapterFile {
     description: '',
     author: '',
     volumes: [],
-    chapters: []
+    chapters: [],
+    chapterNumbering: {
+      scope: 'novel',
+      format: 'chinese-lower'
+    }
   }
 }
 

@@ -67,16 +67,38 @@
 
 .ant-tree {
   .ant-tree-treenode {
-    border-radius: 8px;
-    transition: background 140ms ease, color 140ms ease;
+    min-height: 34px;
+    align-items: center;
+    transition: color 140ms ease;
+  }
 
-    &:hover {
-      background: var(--ne-editor-primary-soft);
+  .ant-tree-switcher,
+  .ant-tree-node-content-wrapper {
+    height: 34px;
+    min-height: 34px;
+    line-height: 34px;
+  }
+
+  .ant-tree-switcher {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ant-tree-node-content-wrapper {
+    display: flex;
+    align-items: center;
+
+    .ant-tree-title {
+      width: 100%;
+      min-width: 0;
+      line-height: 34px;
     }
   }
 
-  .ant-tree-node-selected {
-    background: var(--ne-editor-primary-soft) !important;
+  .ant-tree-node-selected,
+  .ant-tree-treenode:hover .ant-tree-node-content-wrapper {
+    background: transparent !important;
   }
 }
 
