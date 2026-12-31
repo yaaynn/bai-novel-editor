@@ -890,6 +890,10 @@ function initialIpcMain(): void {
           name: novelName,
           description: '',
           author: '',
+          chapterNumbering: {
+            scope: 'novel',
+            format: 'chinese-lower'
+          },
           // 与渲染层 ChapterFile 结构保持一致：章节统一由卷（volumes）组织
           volumes: [
             {

@@ -940,9 +940,18 @@ export const MainEditWindow = (): JSX.Element => {
       chapterFilePath: string
       data: ChapterFile
     }): void => {
+      const normalizePath = (path: string): string => {
+        const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '')
+        return /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
+      }
+      const savedPath = normalizePath(chapterFilePath)
+      const normalizedData: ChapterFile = {
+        ...data,
+        volumes: Array.isArray(data.volumes) ? data.volumes : []
+      }
       setTabs(prev => prev.map(tab =>
-        tab.chapterFilePath === chapterFilePath
-          ? { ...tab, title: data.name, chapterData: data }
+        tab.chapterFilePath && normalizePath(tab.chapterFilePath) === savedPath
+          ? { ...tab, title: normalizedData.name, chapterData: normalizedData }
           : tab
       ))
     }
