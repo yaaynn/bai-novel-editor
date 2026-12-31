@@ -648,3 +648,63 @@ test('关系图版本、关系编辑与节点选择', async () => {
     await closeApp(app)
   }
 })
+
+test('Cmd+I 快速剧情浮层可打开、保留换行并用 Esc 关闭', async () => {
+  const workspace = createUserDataDir('novel-editor-quick-plot-workspace-')
+  const novel = join(workspace, '样例小说')
+  mkdirSync(novel)
+  writeFileSync(join(novel, 'chapter.md'), '正文')
+  writeFileSync(join(novel, '.chapter'), JSON.stringify({
+    name: '样例小说',
+    description: '',
+    author: '',
+    volumes: [{ id: 'volume', title: '第一卷', chapters: [{ id: 'chapter', title: '第一章', file: 'chapter.md' }] }],
+    currentChapterId: 'chapter'
+  }))
+  const app = await launchApp(createUserDataDir('novel-editor-quick-plot-data-'))
+  try {
+    const window = await getAppWindow(app)
+    await window.waitForLoadState('domcontentloaded')
+    await window.evaluate((path) => window.api.rememberWorkspace(path), workspace)
+    await window.reload()
+    await expect(window.getByTestId('workspace-selector')).toBeHidden()
+    await window.getByRole('treeitem').first().click()
+    await window.getByText('样例小说', { exact: true }).first().click()
+
+    const shortcut = process.platform === 'darwin' ? 'Meta+i' : 'Control+i'
+    await window.keyboard.press(shortcut)
+    const dialog = window.getByRole('dialog', { name: '快速写剧情' })
+    await expect(dialog).toBeVisible()
+    const input = window.getByRole('textbox', { name: '剧情要求' })
+    await expect(input).toBeFocused()
+    await expect(dialog.getByRole('button', { name: '生成', exact: true })).toBeDisabled()
+
+    await input.fill('开头')
+    await input.press('Shift+Enter')
+    await input.pressSequentially('结尾')
+    await expect(input).toHaveValue('开头\n结尾')
+    await input.evaluate((element) => {
+      element.dispatchEvent(new KeyboardEvent('keydown', {
+        key: 'Enter',
+        isComposing: true,
+        bubbles: true
+      }))
+    })
+    await expect(dialog).toBeVisible()
+    await expect(window.getByText('请先在 AI 配置中添加一个服务')).toBeHidden()
+    await input.press('Enter')
+    await expect(window.getByText('请先在 AI 配置中添加一个服务')).toBeVisible()
+
+    await window.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+
+    await app.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows()[0].webContents.send('app:menu-command', 'edit:quick-plot')
+    })
+    await expect(dialog).toBeVisible()
+    await window.keyboard.press('Escape')
+    await expect(dialog).toBeHidden()
+  } finally {
+    await closeApp(app)
+  }
+})
