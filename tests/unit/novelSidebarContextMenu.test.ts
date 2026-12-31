@@ -1,5 +1,17 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
+import { pickDefaultNewChapterVolumeId } from '../../src/renderer/src/components/NovelEditorWithSidebar'
+
+describe('新建章节默认所属卷', () => {
+  it('优先使用最后一个卷', () => {
+    expect(pickDefaultNewChapterVolumeId([{ id: 'v1' }, { id: 'v2' }, { id: 'v3' }])).toBe('v3')
+    expect(pickDefaultNewChapterVolumeId([{ id: 'only' }])).toBe('only')
+  })
+
+  it('没有卷时返回 null', () => {
+    expect(pickDefaultNewChapterVolumeId([])).toBeNull()
+  })
+})
 
 const source = readFileSync('src/renderer/src/components/NovelEditorWithSidebar.tsx', 'utf8')
 

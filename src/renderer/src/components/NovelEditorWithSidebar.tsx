@@ -91,6 +91,13 @@ export interface NovelSidebarHandle {
 const generateId = (prefix: string): string =>
   `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
 
+/**
+ * 新建章节的默认所属卷：优先最后一个卷（写作惯性通常在末卷续写）。
+ */
+export function pickDefaultNewChapterVolumeId(volumes: Pick<VolumeInfo, 'id'>[]): string | null {
+  return volumes.length > 0 ? volumes[volumes.length - 1].id : null
+}
+
 export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditorWithSidebarProps>(
   (props, ref): JSX.Element => {
     const [searchText, setSearchText] = useState('')
@@ -503,15 +510,13 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       return formatChapterNumber(number, numbering.format, numbering.template)
     }
 
-    // 打开“新建章节”弹窗：优先当前章节所属卷，否则第一卷
+    // 打开“新建章节”弹窗：优先使用最后一个卷（写作惯性通常在末卷续写）
     const handleQuickAddChapter = (): void => {
-      if (props.chapterData.volumes.length === 0) {
+      const volumeId = pickDefaultNewChapterVolumeId(props.chapterData.volumes)
+      if (!volumeId) {
         openDialog({ type: 'newVolume' })
         return
       }
-      const volumeId =
-        (currentChapter && volumeOfChapter.get(currentChapter.id)?.id) ??
-        props.chapterData.volumes[0].id
       openDialog({ type: 'newChapter', volumeId }, buildNewChapterTitle(volumeId))
     }
 
