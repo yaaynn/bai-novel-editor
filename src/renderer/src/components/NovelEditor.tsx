@@ -36,6 +36,8 @@ import { LoreExtractModal } from './LoreExtractModal'
 import { LoreQuickCreateModal } from './LoreQuickCreateModal'
 import { LoreDetailModal } from './LoreDetailModal'
 import { AIWritingPanel } from './AIWritingPanel'
+import { QuickPlotPalette } from './QuickPlotPalette'
+import { useCore } from '../providers/CoreProvider'
 import { createEditorBridge } from '../editor/editor-bridge'
 import {
   DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT,
@@ -90,6 +92,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
   (props, ref): JSX.Element => {
     // 设定库：名称高亮、悬停卡片与自动完成的数据来源
     const { lore, workspacePath } = useLore()
+    const { core } = useCore()
     // CodeMirror 命令句柄：工具栏按钮通过它操作选区与行前缀
     const codeMirrorRef = useRef<CodeMirrorNovelEditorHandle>(null)
     // 编辑器桥接对象：AI 写作通过它读取选区与写回结果，与具体编辑器解耦
@@ -113,6 +116,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
     const [loreCreateOpen, setLoreCreateOpen] = useState(false)
     const [loreCreateText, setLoreCreateText] = useState('')
     const [aiWritingOpen, setAiWritingOpen] = useState(false)
+    // Cmd+I 快速写剧情浮层：幂等打开，重复触发不重复生成
+    const [quickPlotOpen, setQuickPlotOpen] = useState(false)
     // 分栏容器宽度：用于窗口变窄时限制 AI 面板的最大宽度
     const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
     // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
@@ -425,12 +430,26 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
       return sections.join('\n\n')
     }, [props.overallOutline, props.chapterVolumes, props.chapterInfo.id])
 
-    // 键盘快捷键：Ctrl+S / Cmd+S 保存
+    // 菜单命令与键盘快捷键：Cmd+I 打开快速写剧情浮层
+    useEffect(() => {
+      return core.bus.on('menu:quick-plot', () => setQuickPlotOpen(true))
+    }, [core])
+
+    // 切换章节时关闭浮层，同时取消进行中的生成流
+    useEffect(() => {
+      setQuickPlotOpen(false)
+    }, [props.chapterInfo.id])
+
+    // 键盘快捷键：Ctrl+S / Cmd+S 保存；Ctrl+I / Cmd+I 唤起快速写剧情
     useEffect(() => {
       const handleKeyDown = (event: KeyboardEvent): void => {
-        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+        const key = event.key.toLowerCase()
+        if ((event.ctrlKey || event.metaKey) && key === 's') {
           event.preventDefault()
           saveContent()
+        } else if ((event.ctrlKey || event.metaKey) && key === 'i') {
+          event.preventDefault()
+          setQuickPlotOpen(true)
         }
       }
 
@@ -1040,6 +1059,17 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
             {hintPromptDraft.length} / 4000
           </div>
         </ModalDialog>
+
+        {/* Cmd+I 快速剧情浮层：一次性流式草稿，可直接插入正文 */}
+        <QuickPlotPalette
+          open={quickPlotOpen}
+          onClose={() => setQuickPlotOpen(false)}
+          bridge={editorBridge}
+          novelPath={props.novelPath}
+          chapterTitle={props.chapterInfo.title}
+          chapterId={props.chapterInfo.id}
+          outlineContext={outlineContext}
+        />
       </div>
     )
   }
