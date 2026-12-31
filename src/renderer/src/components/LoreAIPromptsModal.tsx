@@ -1,6 +1,8 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Button, Input, Modal, Popconfirm, Select, Tag, Tabs, message } from 'antd'
-import { CopyOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiContentCopy } from '@mdi/js'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import {
   LORE_AI_PROMPT_MAX_LENGTH,
   LORE_AI_TASK_LABELS,
@@ -53,6 +55,7 @@ export const LoreAIPromptsModal = ({
   const [selectedId, setSelectedId] = useState('')
   const [draft, setDraft] = useState<PromptDraft>({ name: '', content: '', builtIn: true })
   const [saving, setSaving] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
 
   /** 载入某个版本到编辑区 */
   const loadVersion = (version: LoreAIPromptVersion): void => {
@@ -198,70 +201,74 @@ export const LoreAIPromptsModal = ({
   const isDefault = Boolean(selectedId) && taskPrompt.defaultId === selectedId
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       width={760}
       title='AI 提示词'
-      onCancel={onClose}
-      footer={[
-        <Button key='close' onClick={onClose}>
-          关闭
-        </Button>,
-        <Button
-          key='save'
-          type='primary'
-          onClick={() => void handleSave()}
-          loading={saving}
-          disabled={draft.builtIn || !draft.content.trim()}
-        >
-          保存版本
-        </Button>
-      ]}
+      onClose={onClose}
+      footer={
+        <div className='flex w-full justify-end gap-2'>
+          <button type='button' className='btn btn-sm' onClick={onClose}>关闭</button>
+          <button
+            type='button'
+            className='btn btn-primary btn-sm'
+            onClick={() => void handleSave()}
+            disabled={saving || draft.builtIn || !draft.content.trim()}
+          >
+            {saving && <span className='loading loading-spinner loading-xs' />}
+            保存版本
+          </button>
+        </div>
+      }
     >
       <div className='space-y-3'>
-        <Tabs
-          activeKey={task}
-          onChange={handleTaskChange}
-          items={(Object.keys(LORE_AI_TASK_LABELS) as LoreAITask[]).map((item) => ({
-            key: item,
-            label: LORE_AI_TASK_LABELS[item]
-          }))}
-        />
+        <div role='tablist' className='tabs tabs-bordered'>
+          {(Object.keys(LORE_AI_TASK_LABELS) as LoreAITask[]).map((item) => (
+            <button
+              key={item}
+              type='button'
+              role='tab'
+              aria-selected={task === item}
+              className={`tab ${task === item ? 'tab-active' : ''}`}
+              onClick={() => handleTaskChange(item)}
+            >
+              {LORE_AI_TASK_LABELS[item]}
+            </button>
+          ))}
+        </div>
 
         {/* 版本选择与操作 */}
         <div className='flex flex-wrap items-center gap-2'>
-          <Select
-            className='min-w-[220px] flex-1'
-            value={selectedId || undefined}
-            placeholder='未保存的新版本'
-            onChange={handleVersionChange}
-            options={taskPrompt.versions.map((version) => ({
-              value: version.id,
-              label: version.builtIn ? `${version.name}（内置）` : version.name
-            }))}
-          />
-          {isDefault && <Tag color='green'>当前默认</Tag>}
-          <Button icon={<CopyOutlined />} onClick={handleCopy} disabled={!draft.content.trim()}>
-            复制为新版本
-          </Button>
-          <Button onClick={() => void handleSetDefault()} disabled={!selectedId || isDefault} loading={saving}>
-            设为默认
-          </Button>
-          <Popconfirm
-            title='删除这个提示词版本？'
-            description='删除后默认版本若是它会回退到内置版本'
-            okText='删除'
-            cancelText='取消'
-            onConfirm={() => void handleDelete()}
+          <select
+            aria-label='提示词版本'
+            className='select select-sm min-w-[220px] flex-1'
+            value={selectedId}
+            onChange={(event) => handleVersionChange(event.target.value)}
           >
-            <Button danger disabled={!draft.id || draft.builtIn || saving}>
-              删除
-            </Button>
-          </Popconfirm>
+            {taskPrompt.versions.map((version) => (
+              <option key={version.id} value={version.id}>
+                {version.builtIn ? `${version.name}（内置）` : version.name}
+              </option>
+            ))}
+            {!selectedId && <option value='' disabled>未保存的新版本</option>}
+          </select>
+          {isDefault && <span className='badge badge-success badge-sm'>当前默认</span>}
+          <button type='button' className='btn btn-sm' onClick={handleCopy} disabled={!draft.content.trim()}>
+            <Icon path={mdiContentCopy} size={0.65} aria-hidden />
+            复制为新版本
+          </button>
+          <button type='button' className='btn btn-sm' onClick={() => void handleSetDefault()} disabled={!selectedId || isDefault || saving}>
+            设为默认
+          </button>
+          <button type='button' className='btn btn-error btn-outline btn-sm' disabled={!draft.id || draft.builtIn || saving} onClick={() => setConfirmDelete(true)}>
+            删除
+          </button>
         </div>
 
         {/* 版本名称与内容 */}
-        <Input
+        <input
+          className='input input-sm w-full'
+          aria-label='提示词名称'
           placeholder='版本名称'
           value={draft.name}
           disabled={draft.builtIn}
@@ -269,10 +276,11 @@ export const LoreAIPromptsModal = ({
             setDraft((prev) => ({ ...prev, name: event.target.value }))
           }
         />
-        <Input.TextArea
+        <textarea
+          className='textarea textarea-sm w-full'
+          aria-label='提示词内容'
           rows={13}
           maxLength={LORE_AI_PROMPT_MAX_LENGTH}
-          showCount
           disabled={draft.builtIn}
           placeholder='系统提示词：描述任务要求与输出格式'
           value={draft.content}
@@ -280,6 +288,7 @@ export const LoreAIPromptsModal = ({
             setDraft((prev) => ({ ...prev, content: event.target.value }))
           }
         />
+        <div className='text-right text-xs text-base-content/60'>{draft.content.length} / {LORE_AI_PROMPT_MAX_LENGTH}</div>
 
         <div className='text-xs leading-4 text-ai-muted'>
           {draft.builtIn
@@ -287,6 +296,28 @@ export const LoreAIPromptsModal = ({
             : '提示词在下次 AI 调用时生效；“设为默认”决定该任务实际使用的版本。'}
         </div>
       </div>
-    </Modal>
+      <ModalDialog
+        open={confirmDelete}
+        title='删除提示词'
+        onClose={() => setConfirmDelete(false)}
+        footer={
+          <div className='flex justify-end gap-2'>
+            <button type='button' className='btn btn-sm' onClick={() => setConfirmDelete(false)}>取消</button>
+            <button
+              type='button'
+              className='btn btn-error btn-sm'
+              disabled={saving}
+              onClick={() => {
+                setConfirmDelete(false)
+                void handleDelete()
+              }}
+            >删除</button>
+          </div>
+        }
+      >
+        <div>删除这个提示词版本？</div>
+        <div className='mt-1 text-sm text-base-content/60'>删除后默认版本若是它会回退到内置版本。</div>
+      </ModalDialog>
+    </ModalDialog>
   )
 }

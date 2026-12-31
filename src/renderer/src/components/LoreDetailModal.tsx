@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { Button, Empty, Modal } from 'antd'
+import { ModalDialog } from './ModalDialog'
 import type { LoreEntity, LoreType } from '../../../utils/lore'
 import { loadLoreAvatar } from '../utils/loreAvatar'
 
@@ -58,19 +58,19 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
   const hasMore = fields.length > 0 || relations.length > 0 || Boolean(entity?.description.trim())
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       title={entity?.name ?? '设定详情'}
-      onCancel={onClose}
+      onClose={onClose}
       footer={
-        <Button type='primary' onClick={onClose}>
+        <button type='button' className='btn btn-primary btn-sm' onClick={onClose}>
           关闭
-        </Button>
+        </button>
       }
       width={560}
     >
       {!entity ? (
-        <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description='暂无设定信息' />
+        <div className='py-8 text-center text-sm text-base-content/60'>暂无设定信息</div>
       ) : (
         <div className='max-h-[65vh] overflow-auto pr-1'>
           {/* 头部：头像、名称、分类与别名 */}
@@ -79,16 +79,16 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
               <img
                 src={avatarUrl}
                 alt={entity.name}
-                className='h-14 w-14 flex-none rounded-lg object-cover bg-gray-100'
+                className='h-14 w-14 flex-none rounded-lg object-cover bg-base-200'
               />
             ) : (
-              <div className='flex h-14 w-14 flex-none items-center justify-center rounded-lg bg-gray-100 text-lg text-gray-400'>
+              <div className='flex h-14 w-14 flex-none items-center justify-center rounded-lg bg-base-200 text-lg text-base-content/60'>
                 {entity.name.slice(0, 1)}
               </div>
             )}
             <div className='min-w-0 flex-1'>
               <div className='flex flex-wrap items-center gap-2'>
-                <span className='text-base font-semibold text-gray-900'>{entity.name}</span>
+                <span className='text-base font-semibold text-base-content'>{entity.name}</span>
                 <span
                   className='rounded-full border px-2 py-0.5 text-[11px]'
                   style={{
@@ -100,10 +100,10 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
                 </span>
               </div>
               {aliases.length > 0 && (
-                <div className='mt-1 text-xs text-gray-400'>别名：{aliases.join('、')}</div>
+                <div className='mt-1 text-xs text-base-content/60'>别名：{aliases.join('、')}</div>
               )}
               {entity.summary.trim() && (
-                <div className='mt-1 text-sm text-gray-600'>{entity.summary.trim()}</div>
+                <div className='mt-1 text-sm text-base-content/70'>{entity.summary.trim()}</div>
               )}
             </div>
           </div>
@@ -111,12 +111,12 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
           {/* 资料字段 */}
           {fields.length > 0 && (
             <div className='mt-4'>
-              <div className='mb-2 text-xs font-medium text-gray-400'>资料</div>
+              <div className='mb-2 text-xs font-medium text-base-content/60'>资料</div>
               <div className='grid grid-cols-[76px_1fr] gap-x-3 gap-y-1.5 text-sm'>
                 {fields.map((field) => (
                   <div key={`${field.key}-${field.label}`} className='contents'>
-                    <span className='text-gray-400'>{field.label}</span>
-                    <span className='whitespace-pre-wrap break-words text-gray-700'>
+                    <span className='text-base-content/60'>{field.label}</span>
+                    <span className='whitespace-pre-wrap break-words text-base-content/80'>
                       {field.value}
                     </span>
                   </div>
@@ -128,12 +128,12 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
           {/* 关联关系 */}
           {relations.length > 0 && (
             <div className='mt-4'>
-              <div className='mb-2 text-xs font-medium text-gray-400'>关系</div>
+              <div className='mb-2 text-xs font-medium text-base-content/60'>关系</div>
               <div className='grid grid-cols-[76px_1fr] gap-x-3 gap-y-1.5 text-sm'>
                 {relations.map((relation, index) => (
                   <div key={`${relation.label}-${index}`} className='contents'>
-                    <span className='text-gray-400'>{relation.label}</span>
-                    <span className='break-words text-gray-700'>{relation.target}</span>
+                    <span className='text-base-content/60'>{relation.label}</span>
+                    <span className='break-words text-base-content/80'>{relation.target}</span>
                   </div>
                 ))}
               </div>
@@ -143,18 +143,18 @@ export const LoreDetailModal = (props: LoreDetailModalProps): JSX.Element => {
           {/* 详情正文：保留换行，旧版角色时间线会显示在这里 */}
           {entity.description.trim() && (
             <div className='mt-4'>
-              <div className='mb-2 text-xs font-medium text-gray-400'>详情</div>
-              <div className='whitespace-pre-wrap break-words text-sm leading-6 text-gray-700'>
+              <div className='mb-2 text-xs font-medium text-base-content/60'>详情</div>
+              <div className='whitespace-pre-wrap break-words text-sm leading-6 text-base-content/80'>
                 {entity.description.trim()}
               </div>
             </div>
           )}
 
           {!hasMore && (
-            <div className='mt-4 text-sm text-gray-400'>暂无更多资料，可在设定库中补充。</div>
+            <div className='mt-4 text-sm text-base-content/60'>暂无更多资料，可在设定库中补充。</div>
           )}
         </div>
       )}
-    </Modal>
+    </ModalDialog>
   )
 }

@@ -1,15 +1,4 @@
 import { JSX, useMemo, useState } from 'react'
-import { Button, Input, List, Space, Tabs, Tag, Tooltip } from 'antd'
-import {
-  BookOutlined,
-  CheckOutlined,
-  CloseOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  LoginOutlined,
-  PlusOutlined,
-  TeamOutlined
-} from '@ant-design/icons'
 
 /** 说话人来源：手动添加 / 设定库 / 旧版角色库 */
 export type SpeakerSource = 'manual' | 'lore' | 'role'
@@ -103,162 +92,208 @@ export const NameHandlePaneComponent = (props: NameHandlePaneProps): JSX.Element
 
   /** 来源图标与颜色：设定库蓝色、角色库紫色 */
   const renderSourceIcon = (source: SpeakerSource): JSX.Element | null => {
-    if (source === 'lore') return <BookOutlined className='shrink-0 text-blue-500' />
-    if (source === 'role') return <TeamOutlined className='shrink-0 text-purple-500' />
+    if (source === 'lore')
+      return (
+        <span className="mdi mdi-book-open-page-variant shrink-0 text-primary" aria-hidden="true" />
+      )
+    if (source === 'role')
+      return (
+        <span
+          className="mdi mdi-account-group-outline shrink-0 text-secondary"
+          aria-hidden="true"
+        />
+      )
     return null
   }
 
   return (
-    <div className='flex h-full flex-col'>
+    <div className="flex h-full flex-col">
       {/* 标题与操作提示 */}
-      <div className='mb-1 flex items-center justify-between'>
-        <span className='text-sm font-medium text-gray-700'>说话人（{props.speakers.length}）</span>
+      <div className="mb-1 flex items-center justify-between">
+        <span className="text-sm font-medium text-ai-text-strong">
+          说话人（{props.speakers.length}）
+        </span>
       </div>
-      <div className='mb-2 text-[11px] text-gray-400'>点击整行使用；设定库/角色库人物不可编辑删除</div>
+      <div className="mb-2 text-[11px] text-ai-muted">
+        点击整行使用；设定库/角色库人物不可编辑删除
+      </div>
 
       {/* 分类 Tab：全部 / 章节 / 角色 / 自定义 */}
-      <Tabs
-        size='small'
-        activeKey={activeTab}
-        onChange={(key) => setActiveTab(key as SpeakerTabKey)}
-        tabBarStyle={{ marginBottom: 4 }}
-        items={[
-          { key: 'all', label: `全部 ${counts.all}` },
-          { key: 'chapter', label: `章节 ${counts.chapter}` },
-          { key: 'character', label: `角色 ${counts.character}` },
-          { key: 'custom', label: `自定义 ${counts.custom}` }
-        ]}
-      />
+      <div role="tablist" className="tabs tabs-bordered mb-1">
+        {(
+          [
+            ['all', '全部', counts.all],
+            ['chapter', '章节', counts.chapter],
+            ['character', '角色', counts.character],
+            ['custom', '自定义', counts.custom]
+          ] as const
+        ).map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            className={`tab ${activeTab === key ? 'tab-active' : ''}`}
+            onClick={() => setActiveTab(key)}
+          >
+            {label} {count}
+          </button>
+        ))}
+      </div>
 
       {/* 新增说话人 */}
-      <Space.Compact style={{ width: '100%' }}>
-        <Input
+      <div className="join w-full">
+        <input
+          className="input input-sm join-item min-w-0 flex-1"
+          aria-label="新增说话人"
           value={newName}
           onChange={(e) => setNewName(e.target.value)}
-          placeholder='输入新名称，回车添加'
-          allowClear
+          placeholder="输入新名称，回车添加"
           onKeyDown={(e) => {
             if (e.key === 'Enter') handleAddName()
           }}
         />
-        <Button icon={<PlusOutlined />} onClick={handleAddName} />
-      </Space.Compact>
+        {newName && (
+          <button
+            type="button"
+            className="btn btn-sm join-item"
+            aria-label="清空新名称"
+            onClick={() => setNewName('')}
+          >
+            <span className="mdi mdi-close" aria-hidden="true" />
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn btn-sm join-item"
+          aria-label="添加说话人"
+          onClick={handleAddName}
+        >
+          <span className="mdi mdi-plus" aria-hidden="true" />
+        </button>
+      </div>
 
       {/* 说话人列表：点击整行使用，操作按钮阻止冒泡 */}
-      <div className='mt-2 flex-1 overflow-auto'>
-        <List
-          dataSource={filteredSpeakers}
-          // 空列表按当前分类显示提示，避免显示 antd 默认的 No data
-          locale={{ emptyText: EMPTY_TEXTS[activeTab] }}
-          renderItem={(item) => (
-            <List.Item
-              key={item.name}
-              className='!w-full !cursor-pointer !py-1 hover:bg-blue-50'
-              onClick={() => props.onUseName(item.name)}
-            >
-              {editingName === item.name ? (
-                // 编辑态：阻止点击冒泡，避免误触整行使用
-                <div className='flex w-full items-center gap-1' onClick={(e) => e.stopPropagation()}>
-                  <Input
-                    size='small'
-                    autoFocus
-                    value={editingValue}
-                    onChange={(e) => setEditingValue(e.target.value)}
-                    onPressEnter={confirmRename}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Escape') cancelRename()
-                    }}
-                  />
-                  <Button
-                    type='text'
-                    size='small'
-                    icon={<CheckOutlined className='text-green-600' />}
-                    onClick={confirmRename}
-                  />
-                  <Button
-                    type='text'
-                    size='small'
-                    icon={<CloseOutlined />}
-                    onClick={cancelRename}
-                  />
-                </div>
-              ) : (
-                <>
-                  <div className='flex min-w-0 flex-1 items-center gap-1.5'>
-                    {renderSourceIcon(item.source)}
-                    <span
-                      className={`min-w-0 truncate ${
-                        item.source === 'lore'
-                          ? 'font-medium text-blue-700'
-                          : item.source === 'role'
-                            ? 'font-medium text-purple-700'
-                            : 'text-gray-800'
-                      }`}
+      <div className="mt-2 flex-1 overflow-auto">
+        {filteredSpeakers.length === 0 ? (
+          <div className="py-6 text-center text-sm text-ai-muted">{EMPTY_TEXTS[activeTab]}</div>
+        ) : (
+          <div className="divide-y divide-ai-border">
+            {filteredSpeakers.map((item) => (
+              <div
+                key={item.name}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 hover:bg-base-200"
+                onClick={() => props.onUseName(item.name)}
+              >
+                {editingName === item.name ? (
+                  // 编辑态：阻止点击冒泡，避免误触整行使用
+                  <div
+                    className="flex w-full items-center gap-1"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      className="input input-xs min-w-0 flex-1"
+                      aria-label="重命名说话人"
+                      autoFocus
+                      value={editingValue}
+                      onChange={(e) => setEditingValue(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') confirmRename()
+                        if (e.key === 'Escape') cancelRename()
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs btn-square text-success"
+                      aria-label="确认重命名"
+                      onClick={confirmRename}
                     >
-                      {item.name}
-                    </span>
-                    {item.source === 'lore' && (
-                      <Tag color='blue' className='!m-0 shrink-0'>
-                        设定
-                      </Tag>
-                    )}
-                    {item.source === 'role' && (
-                      <Tag color='purple' className='!m-0 shrink-0'>
-                        角色
-                      </Tag>
-                    )}
-                    {item.inChapter && (
-                      <Tag color='green' className='!m-0 shrink-0'>
-                        本章
-                      </Tag>
-                    )}
+                      <span className="mdi mdi-check" aria-hidden="true" />
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-xs btn-square"
+                      aria-label="取消重命名"
+                      onClick={cancelRename}
+                    >
+                      <span className="mdi mdi-close" aria-hidden="true" />
+                    </button>
                   </div>
-                  <div className='shrink-0'>
-                    {/* 手动添加的说话人才允许重命名与删除 */}
-                    {item.source === 'manual' && (
-                      <>
-                        <Tooltip title='重命名'>
-                          <Button
-                            type='text'
-                            size='small'
-                            icon={<EditOutlined />}
+                ) : (
+                  <>
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5">
+                      {renderSourceIcon(item.source)}
+                      <span
+                        className={`min-w-0 truncate ${
+                          item.source === 'lore'
+                            ? 'font-medium text-primary'
+                            : item.source === 'role'
+                              ? 'font-medium text-secondary'
+                              : 'text-ai-text-strong'
+                        }`}
+                      >
+                        {item.name}
+                      </span>
+                      {item.source === 'lore' && (
+                        <span className="badge badge-primary badge-sm shrink-0">设定</span>
+                      )}
+                      {item.source === 'role' && (
+                        <span className="badge badge-secondary badge-sm shrink-0">角色</span>
+                      )}
+                      {item.inChapter && (
+                        <span className="badge badge-success badge-sm shrink-0">本章</span>
+                      )}
+                    </div>
+                    <div className="shrink-0">
+                      {/* 手动添加的说话人才允许重命名与删除 */}
+                      {item.source === 'manual' && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square"
+                            aria-label="重命名"
+                            title="重命名"
                             onClick={(event) => {
                               event.stopPropagation()
                               startRename(item.name)
                             }}
-                          />
-                        </Tooltip>
-                        <Tooltip title='删除'>
-                          <Button
-                            type='text'
-                            size='small'
-                            icon={<DeleteOutlined className='text-red-500' />}
+                          >
+                            <span className="mdi mdi-pencil-outline" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs btn-square text-error"
+                            aria-label="删除说话人"
+                            title="删除"
                             onClick={(event) => {
                               event.stopPropagation()
                               props.onDeleteName(item.name)
                             }}
-                          />
-                        </Tooltip>
-                      </>
-                    )}
-                    {/* 使用按钮固定放在最后 */}
-                    <Tooltip title='使用该说话人'>
-                      <Button
-                        type='text'
-                        size='small'
-                        icon={<LoginOutlined className='text-blue-500' />}
+                          >
+                            <span className="mdi mdi-delete-outline" aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                      {/* 使用按钮固定放在最后 */}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs btn-square text-primary"
+                        aria-label="使用该说话人"
+                        title="使用该说话人"
                         onClick={(event) => {
                           event.stopPropagation()
                           props.onUseName(item.name)
                         }}
-                      />
-                    </Tooltip>
-                  </div>
-                </>
-              )}
-            </List.Item>
-          )}
-        />
+                      >
+                        <span className="mdi mdi-login" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

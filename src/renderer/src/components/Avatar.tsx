@@ -1,7 +1,6 @@
-import { JSX, useEffect, useState } from 'react'
-import { Upload, Button, message, Image } from 'antd'
-import { UploadOutlined, DeleteOutlined } from '@ant-design/icons'
-import type { UploadProps } from 'antd'
+import { JSX, useEffect, useRef, useState } from 'react'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 
 interface AvatarProps {
   novelPath: string
@@ -12,6 +11,8 @@ interface AvatarProps {
 
 export const Avatar = (props: AvatarProps): JSX.Element => {
   const [avatarUrl, setAvatarUrl] = useState<string>('')
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement>(null)
   const size = props.size || 120
 
   // 加载头像
@@ -41,40 +42,35 @@ export const Avatar = (props: AvatarProps): JSX.Element => {
   }
 
   // 上传头像
-  const uploadProps: UploadProps = {
-    name: 'file',
-    showUploadList: false,
-    beforeUpload: async (file) => {
-      const isImage = file.type.startsWith('image/')
-      if (!isImage) {
-        message.error('只能上传图片文件！')
-        return false
-      }
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
 
-      const fileSizeMB = file.size / 1024 / 1024
-      if (fileSizeMB > 5) {
-        message.warning(`图片大小为 ${fileSizeMB.toFixed(2)} MB，建议不超过 5MB`)
-      }
+    if (!file.type.startsWith('image/')) {
+      message.error('只能上传图片文件！')
+      return
+    }
 
-      const ext = file.name.split('.').pop() || 'png'
-      const fileName = `avatar.${ext}`
+    const fileSizeMB = file.size / 1024 / 1024
+    if (fileSizeMB > 5) {
+      message.warning(`图片大小为 ${fileSizeMB.toFixed(2)} MB，建议不超过 5MB`)
+    }
 
-      try {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        const result = await window.api.uploadCover(props.novelPath, fileName, file)
-        if (result) {
-          props.onChange(result)
-          message.success('头像上传成功')
-        } else {
-          message.error('头像上传失败')
-        }
-      } catch (error) {
+    const ext = file.name.split('.').pop() || 'png'
+    const fileName = `avatar.${ext}`
+
+    try {
+      const result = await window.api.uploadCover(props.novelPath, fileName, file)
+      if (result) {
+        props.onChange(result)
+        message.success('头像上传成功')
+      } else {
         message.error('头像上传失败')
-        console.error(error)
       }
-
-      return false
+    } catch (error) {
+      message.error('头像上传失败')
+      console.error(error)
     }
   }
 
@@ -85,34 +81,54 @@ export const Avatar = (props: AvatarProps): JSX.Element => {
   }
 
   return (
-    <div className='flex flex-col items-center gap-2'>
+    <div className="flex flex-col items-center gap-2">
       <div
-        className='border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center'
+        className="flex items-center justify-center overflow-hidden rounded border border-ai-border bg-ai-surface"
         style={{ width: size, height: size * 1.3 }}
       >
         {avatarUrl ? (
-          <Image
-            src={avatarUrl}
-            alt='头像'
-            className='w-full h-full object-cover'
-            preview={{ mask: <span>点击查看</span> }}
-          />
+          <button
+            type="button"
+            className="group relative h-full w-full cursor-zoom-in"
+            onClick={() => setPreviewOpen(true)}
+            aria-label="预览头像"
+          >
+            <img src={avatarUrl} alt="头像" className="h-full w-full object-cover" />
+            <span className="absolute inset-0 flex items-center justify-center bg-black/0 text-sm text-white opacity-0 transition group-hover:bg-black/40 group-hover:opacity-100">
+              点击查看
+            </span>
+          </button>
         ) : (
-          <span className='text-gray-400 text-sm text-center px-2'>暂无头像</span>
+          <span className="px-2 text-center text-sm text-ai-muted">暂无头像</span>
         )}
       </div>
-      <div className='flex gap-1'>
-        <Upload {...uploadProps}>
-          <Button size='small' icon={<UploadOutlined />}>
-            {avatarUrl ? '更换' : '上传'}
-          </Button>
-        </Upload>
+      <div className="flex gap-1">
+        <input
+          ref={fileInputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-label="上传头像文件"
+          onChange={(event) => void handleFileChange(event)}
+        />
+        <button type="button" className="btn btn-sm" onClick={() => fileInputRef.current?.click()}>
+          <span className="mdi mdi-upload" aria-hidden="true" />
+          {avatarUrl ? '更换' : '上传'}
+        </button>
         {avatarUrl && (
-          <Button size='small' danger icon={<DeleteOutlined />} onClick={handleDelete}>
+          <button type="button" className="btn btn-error btn-outline btn-sm" onClick={handleDelete}>
+            <span className="mdi mdi-delete" aria-hidden="true" />
             删除
-          </Button>
+          </button>
         )}
       </div>
+      <ModalDialog open={previewOpen} title="头像预览" onClose={() => setPreviewOpen(false)}>
+        <img
+          src={avatarUrl}
+          alt="头像预览"
+          className="mx-auto max-h-[70vh] max-w-full object-contain"
+        />
+      </ModalDialog>
     </div>
   )
 }

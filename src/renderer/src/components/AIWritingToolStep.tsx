@@ -3,14 +3,13 @@
  * 展示工具名称、参数摘要与结果；动作类工具在待确认时显示操作按钮。
  */
 import type { JSX } from 'react'
-import { Button, Tooltip } from 'antd'
+import Icon from '@mdi/react'
 import {
-  CheckCircleOutlined,
-  CloseCircleOutlined,
-  LoadingOutlined,
-  QuestionCircleOutlined,
-  StopOutlined
-} from '@ant-design/icons'
+  mdiCheckCircleOutline,
+  mdiCloseCircleOutline,
+  mdiHelpCircleOutline,
+  mdiStopCircleOutline
+} from '@mdi/js'
 import { AI_WRITING_TOOL_LABELS, type AIWritingToolName } from '../../../utils/ai-writing'
 
 /** 步骤状态：执行中 / 完成 / 失败 / 等待确认 / 已拒绝 */
@@ -67,11 +66,39 @@ function describeArguments(step: AIWritingToolStepData): string {
 
 /** 根据状态选择图标与颜色 */
 function renderStatusIcon(status: AIWritingToolStepStatus): JSX.Element {
-  if (status === 'running') return <LoadingOutlined className='text-indigo-500' />
-  if (status === 'done') return <CheckCircleOutlined className='text-green-500' />
-  if (status === 'error') return <CloseCircleOutlined className='text-red-500' />
-  if (status === 'pending') return <QuestionCircleOutlined className='text-amber-500' />
-  return <StopOutlined className='text-gray-400' />
+  if (status === 'running')
+    return (
+      <span
+        className='loading loading-spinner loading-xs text-primary'
+        role='status'
+        aria-label='执行中'
+      />
+    )
+  if (status === 'done')
+    return (
+      <Icon path={mdiCheckCircleOutline} size={0.65} className='text-success' aria-label='已完成' />
+    )
+  if (status === 'error')
+    return (
+      <Icon path={mdiCloseCircleOutline} size={0.65} className='text-error' aria-label='执行失败' />
+    )
+  if (status === 'pending')
+    return (
+      <Icon
+        path={mdiHelpCircleOutline}
+        size={0.65}
+        className='text-warning'
+        aria-label='等待确认'
+      />
+    )
+  return (
+    <Icon
+      path={mdiStopCircleOutline}
+      size={0.65}
+      className='text-base-content/40'
+      aria-label='已拒绝'
+    />
+  )
 }
 
 /** 工具步骤卡片 */
@@ -85,31 +112,42 @@ export const AIWritingToolStep = ({
   const argsText = describeArguments(step)
 
   return (
-    <div className='rounded-md border border-gray-200 bg-white px-2 py-1.5'>
+    <div className='rounded-md border border-base-300 bg-base-100 px-2 py-1.5'>
       <div className='flex min-w-0 items-center gap-1.5 text-[11px]'>
         {renderStatusIcon(step.status)}
-        <span className='shrink-0 font-medium text-gray-600'>{label}</span>
-        <Tooltip title={argsText}>
-          <span className='min-w-0 truncate text-gray-400'>{argsText}</span>
-        </Tooltip>
+        <span className='shrink-0 font-medium text-base-content/70'>{label}</span>
+        <span className='min-w-0 truncate text-base-content/50' title={argsText}>
+          {argsText}
+        </span>
       </div>
 
       {step.summary && (
-        <Tooltip title={step.summary.length > 180 ? step.summary : undefined}>
-          <div className='mt-1 line-clamp-3 whitespace-pre-wrap break-words text-[11px] text-gray-500'>
-            {step.summary}
-          </div>
-        </Tooltip>
+        <div
+          className='mt-1 line-clamp-3 whitespace-pre-wrap break-words text-[11px] text-base-content/60'
+          title={step.summary.length > 180 ? step.summary : undefined}
+        >
+          {step.summary}
+        </div>
       )}
 
       {step.status === 'pending' && (
         <div className='mt-1.5 flex justify-end gap-1'>
-          <Button size='small' onClick={onReject} disabled={!canConfirm}>
+          <button
+            type='button'
+            className='btn btn-ghost btn-xs'
+            onClick={onReject}
+            disabled={!canConfirm}
+          >
             拒绝
-          </Button>
-          <Button size='small' type='primary' onClick={onConfirm} disabled={!canConfirm}>
+          </button>
+          <button
+            type='button'
+            className='btn btn-primary btn-xs'
+            onClick={onConfirm}
+            disabled={!canConfirm}
+          >
             确认写入
-          </Button>
+          </button>
         </div>
       )}
     </div>

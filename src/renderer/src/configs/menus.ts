@@ -1,10 +1,10 @@
-import { MenuProps } from 'antd'
 import { appMenus, type AppMenuItem } from '../../../utils/app-menus'
 
-export type MenuItem = Required<MenuProps>['items'][number]
+type MenuEntry = { key: string; label: string | undefined } | { key: string; type: 'divider' }
+export type MenuItem = { key: string; label: string; children: MenuEntry[] }
 
-/** 把共享菜单项转换为 antd 菜单项；nativeOnly 的系统标准项只在 macOS 原生菜单显示 */
-const toMenuItem = (item: AppMenuItem): MenuItem => {
+/** nativeOnly 的系统标准项只在 macOS 原生菜单显示 */
+const toMenuItem = (item: AppMenuItem): MenuEntry => {
   if (item.type === 'separator') {
     return { type: 'divider', key: item.key }
   }

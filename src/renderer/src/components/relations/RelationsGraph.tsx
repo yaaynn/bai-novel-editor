@@ -5,6 +5,7 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useSyncExternalStore,
   type JSX,
   type RefObject
 } from 'react'
@@ -30,6 +31,7 @@ import {
   type RelationVersion
 } from '../../../../utils/relations'
 import { RelationsNodeView, type RelationFlowNode } from './RelationsNodeView'
+import { getTheme, subscribeTheme } from '../../theme'
 
 /** 节点固定尺寸：用于计算导出范围与自动布局 */
 export const RELATION_NODE_WIDTH = 180
@@ -104,6 +106,7 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
     } = props
 
     const instanceRef = useRef<ReactFlowInstance<RelationFlowNode, Edge> | null>(null)
+    const theme = useSyncExternalStore(subscribeTheme, getTheme, getTheme)
 
     // 设定条目与类型索引：节点渲染时按 id 解析最新名称与颜色
     const entityMap = useMemo(
@@ -190,8 +193,8 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
           hidden: hiddenNodeIds.has(edge.source) || hiddenNodeIds.has(edge.target),
           labelBgPadding: [6, 3],
           labelBgBorderRadius: 4,
-          labelBgStyle: { fill: '#ffffff', fillOpacity: 0.92 },
-          labelStyle: { fill: '#475569', fontSize: 12 },
+          labelBgStyle: { fill: 'var(--color-base-100)', fillOpacity: 0.92 },
+          labelStyle: { fill: 'var(--color-base-content)', fontSize: 12 },
           style: {
             stroke: '#94a3b8',
             strokeWidth: 1.5,
@@ -330,7 +333,7 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
 
           try {
             return await toPng(container, {
-              backgroundColor: '#ffffff',
+              backgroundColor: getComputedStyle(container).backgroundColor,
               pixelRatio: 2,
               // 避免字体跨域导致导出失败，使用系统字体渲染
               skipFonts: true,
@@ -357,7 +360,7 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
     )
 
     return (
-      <div ref={containerRef} className='relative h-full w-full'>
+      <div ref={containerRef} className='relative h-full w-full bg-base-100'>
         <ReactFlow<RelationFlowNode, Edge>
           nodes={nodes}
           edges={edges}
@@ -380,9 +383,9 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
           maxZoom={2}
           deleteKeyCode={['Backspace', 'Delete']}
           proOptions={{ hideAttribution: true }}
-          className='relations-flow'
+          className={`relations-flow ${theme === 'dark' ? 'dark' : ''}`}
         >
-          <Background color='#e2e8f0' gap={16} />
+          <Background color={theme === 'dark' ? '#475569' : '#e2e8f0'} gap={16} />
           <Controls showInteractive={false} />
           <MiniMap
             pannable
@@ -397,7 +400,7 @@ export const RelationsGraph = forwardRef<RelationsGraphHandle, RelationsGraphPro
         {/* 空图提示：不拦截画布操作 */}
         {version.nodes.length === 0 && (
           <div className='pointer-events-none absolute inset-0 flex items-center justify-center'>
-            <div className='rounded-lg border border-dashed border-gray-300 bg-white/80 px-6 py-4 text-sm text-gray-400'>
+            <div className='rounded-lg border border-dashed border-base-300 bg-base-100/80 px-6 py-4 text-sm text-base-content/60'>
               暂无节点，点击「添加节点」从设定库选择人物、场景或装备
             </div>
           </div>

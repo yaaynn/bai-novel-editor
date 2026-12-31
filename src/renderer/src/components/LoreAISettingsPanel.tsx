@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
-import { Button, Select, Spin, Switch, message } from 'antd'
-import { FileTextOutlined, SettingOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiCogOutline, mdiFileDocumentOutline } from '@mdi/js'
+import { message } from './notifications'
 import {
   LORE_AI_TASK_LABELS,
   LORE_AI_TIER_LABELS,
@@ -84,6 +85,9 @@ export const LoreAISettingsPanel = ({
         return
       }
       applySettings(result.settings)
+    } catch (error) {
+      console.error('切换代理失败', error)
+      message.error('切换代理失败')
     } finally {
       setProxySaving(false)
     }
@@ -103,6 +107,9 @@ export const LoreAISettingsPanel = ({
         return
       }
       applySettings(result.settings)
+    } catch (error) {
+      console.error('切换默认配置失败', error)
+      message.error('切换默认配置失败')
     } finally {
       setSaving(false)
     }
@@ -111,7 +118,7 @@ export const LoreAISettingsPanel = ({
   if (loading) {
     return (
       <div className='flex items-center justify-center rounded-md border border-ai-border bg-ai-surface py-4'>
-        <Spin size='small' />
+        <span className='loading loading-spinner loading-sm' role='status' aria-label='正在加载 AI 设置' />
       </div>
     )
   }
@@ -121,9 +128,9 @@ export const LoreAISettingsPanel = ({
     return (
       <div className='flex items-center justify-between rounded-md border border-ai-border bg-ai-surface px-3 py-2'>
         <span className='text-xs text-ai-danger'>AI 设置加载失败</span>
-        <Button size='small' onClick={() => void loadSettings()}>
+        <button type='button' className='btn btn-sm' onClick={() => void loadSettings()}>
           重试
-        </Button>
+        </button>
       </div>
     )
   }
@@ -140,7 +147,7 @@ export const LoreAISettingsPanel = ({
     <div className='space-y-2 rounded-md border border-ai-border bg-ai-surface p-3'>
       <div className='flex items-center justify-between'>
         <div className='flex items-center gap-2'>
-          <SettingOutlined className='text-ai-primary' />
+          <Icon path={mdiCogOutline} size={0.7} className='text-ai-primary' aria-hidden />
           <span className='text-sm font-medium text-ai-text-strong'>
             {LORE_AI_TASK_LABELS[task]}配置
           </span>
@@ -152,20 +159,22 @@ export const LoreAISettingsPanel = ({
 
       {/* 当前任务的默认配置选择 */}
       <div className='flex gap-2'>
-        <Select
-          className='flex-1'
-          value={activeProfile?.id}
-          placeholder={settings.profiles.length ? '选择默认配置' : '尚未添加 AI 服务'}
-          onChange={(profileId) => void handleProfileChange(profileId)}
+        <select
+          aria-label='默认 AI 服务'
+          className='select select-sm min-w-0 flex-1'
+          value={activeProfile?.id ?? ''}
+          onChange={(event) => void handleProfileChange(event.target.value)}
           disabled={saving || settings.profiles.length === 0}
-          options={settings.profiles.map((profile) => ({
-            value: profile.id,
-            label: `${profile.name}（${profile.model}）`
-          }))}
-        />
-        <Button icon={<SettingOutlined />} onClick={() => setProfilesOpen(true)}>
+        >
+          {!activeProfile && <option value=''>尚未添加 AI 服务</option>}
+          {settings.profiles.map((profile) => (
+            <option key={profile.id} value={profile.id}>{profile.name}（{profile.model}）</option>
+          ))}
+        </select>
+        <button type='button' className='btn btn-sm' onClick={() => setProfilesOpen(true)}>
+          <Icon path={mdiCogOutline} size={0.65} aria-hidden />
           管理配置
-        </Button>
+        </button>
       </div>
 
       {/* 当前配置摘要：地址、模型与档位 */}
@@ -184,28 +193,31 @@ export const LoreAISettingsPanel = ({
           </div>
         </div>
         <div className='flex shrink-0 items-center gap-2'>
-          <Switch
-            size='small'
+          <input
+            type='checkbox'
+            aria-label='启用网络代理'
+            className='toggle toggle-sm toggle-primary'
             checked={settings.proxy.enabled}
-            loading={proxySaving}
-            onChange={(checked) => void handleProxyToggle(checked)}
+            disabled={proxySaving}
+            onChange={(event) => void handleProxyToggle(event.target.checked)}
           />
-          <Button size='small' icon={<SettingOutlined />} onClick={() => setProxyOpen(true)}>
+          <button type='button' className='btn btn-sm' onClick={() => setProxyOpen(true)}>
+            <Icon path={mdiCogOutline} size={0.65} aria-hidden />
             配置
-          </Button>
+          </button>
         </div>
       </div>
 
       <div className='flex items-center justify-between'>
         <span className='text-xs text-ai-muted'>提示词：{activePromptName}</span>
-        <Button
-          size='small'
-          type='link'
-          icon={<FileTextOutlined />}
+        <button
+          type='button'
+          className='btn btn-ghost btn-sm text-primary'
           onClick={() => setPromptsOpen(true)}
         >
+          <Icon path={mdiFileDocumentOutline} size={0.65} aria-hidden />
           提示词版本
-        </Button>
+        </button>
       </div>
 
       <div className='text-xs leading-4 text-ai-muted'>

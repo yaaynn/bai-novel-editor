@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { Button, Input, InputNumber, Segmented, Select, message, Popconfirm } from 'antd'
+import { message } from '../../components/notifications'
+import Icon from '@mdi/react'
 import {
-  CopyOutlined,
-  DeleteOutlined,
-  PlusOutlined,
-  RobotOutlined,
-  SendOutlined,
-  StopOutlined
-} from '@ant-design/icons'
+  mdiContentCopy,
+  mdiDeleteOutline,
+  mdiPlus,
+  mdiRobotOutline,
+  mdiSend,
+  mdiStop
+} from '@mdi/js'
 import type { SystemPanelFormat, SystemPanelTemplate } from './system-panel-data'
 import {
   builtinSystemPanelTemplates,
@@ -49,7 +50,8 @@ function loadState(): SavedSystemPanelState {
       typeof parsed.template.id !== 'string' ||
       typeof parsed.template.name !== 'string' ||
       !Array.isArray(parsed.template.fields)
-    ) return fallback
+    )
+      return fallback
     const validFields = parsed.template.fields.every(
       (field) =>
         field &&
@@ -59,30 +61,26 @@ function loadState(): SavedSystemPanelState {
     )
     if (!validFields) return fallback
     const customTemplates = Array.isArray(parsed.customTemplates)
-      ? parsed.customTemplates.filter(
-          (item): item is SystemPanelTemplate =>
-            Boolean(
-              item &&
-              typeof item.id === 'string' &&
-              typeof item.name === 'string' &&
-              Array.isArray(item.fields) &&
-              item.fields.every(
-                (field) =>
-                  field &&
-                  typeof field.key === 'string' &&
-                  typeof field.label === 'string' &&
-                  typeof field.value === 'string'
-              )
+      ? parsed.customTemplates.filter((item): item is SystemPanelTemplate =>
+          Boolean(
+            item &&
+            typeof item.id === 'string' &&
+            typeof item.name === 'string' &&
+            Array.isArray(item.fields) &&
+            item.fields.every(
+              (field) =>
+                field &&
+                typeof field.key === 'string' &&
+                typeof field.label === 'string' &&
+                typeof field.value === 'string'
             )
+          )
         )
       : []
     return {
       activeTemplateId:
-        typeof parsed.activeTemplateId === 'string'
-          ? parsed.activeTemplateId
-          : parsed.template.id,
-      format:
-        parsed.format === 'text' || parsed.format === 'json' ? parsed.format : 'markdown',
+        typeof parsed.activeTemplateId === 'string' ? parsed.activeTemplateId : parsed.template.id,
+      format: parsed.format === 'text' || parsed.format === 'json' ? parsed.format : 'markdown',
       template: parsed.template as SystemPanelTemplate,
       customTemplates,
       aiPrompt: typeof parsed.aiPrompt === 'string' ? parsed.aiPrompt : ''
@@ -96,9 +94,12 @@ export const SystemPanelTool = (): JSX.Element => {
   const [initial] = useState(loadState)
   const [activeTemplateId, setActiveTemplateId] = useState(initial.activeTemplateId)
   const [template, setTemplate] = useState<SystemPanelTemplate>(initial.template)
-  const [customTemplates, setCustomTemplates] = useState<SystemPanelTemplate[]>(initial.customTemplates)
+  const [customTemplates, setCustomTemplates] = useState<SystemPanelTemplate[]>(
+    initial.customTemplates
+  )
   const [format, setFormat] = useState<SystemPanelFormat>(initial.format)
   const [aiPrompt, setAiPrompt] = useState(initial.aiPrompt)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const { streaming, streamText, generate, cancel } = useToolAIWriting()
 
   useEffect(() => {
@@ -113,10 +114,7 @@ export const SystemPanelTool = (): JSX.Element => {
   }, [activeTemplateId, format, template, customTemplates, aiPrompt])
 
   const builtins = useMemo(
-    () =>
-      Object.values(builtinSystemPanelTemplates).map((item) =>
-        cloneSystemPanelTemplate(item)
-      ),
+    () => Object.values(builtinSystemPanelTemplates).map((item) => cloneSystemPanelTemplate(item)),
     []
   )
   const templateOptions = [...builtins, ...customTemplates]
@@ -126,6 +124,7 @@ export const SystemPanelTool = (): JSX.Element => {
     if (templateId === activeTemplateId) return
     const next = templateOptions.find((item) => item.id === templateId)
     if (!next) return
+    setConfirmDelete(false)
     setActiveTemplateId(next.id)
     setTemplate(cloneSystemPanelTemplate(next))
     setFormat(next.format)
@@ -153,10 +152,7 @@ export const SystemPanelTool = (): JSX.Element => {
     setTemplate((prev) => ({
       ...prev,
       category: 'custom',
-      fields: [
-        ...prev.fields,
-        { key: createId('field'), label: '新字段', value: '', kind: 'text' }
-      ]
+      fields: [...prev.fields, { key: createId('field'), label: '新字段', value: '', kind: 'text' }]
     }))
   }
 
@@ -182,10 +178,7 @@ export const SystemPanelTool = (): JSX.Element => {
       format,
       updatedAt: Date.now()
     }
-    setCustomTemplates((prev) => [
-      saved,
-      ...prev.filter((item) => item.id !== saved.id)
-    ])
+    setCustomTemplates((prev) => [saved, ...prev.filter((item) => item.id !== saved.id)])
     setActiveTemplateId(saved.id)
     setTemplate(saved)
     message.success('模板已保存')
@@ -196,6 +189,7 @@ export const SystemPanelTool = (): JSX.Element => {
     const fallback = cloneSystemPanelTemplate(builtinSystemPanelTemplates.status)
     setActiveTemplateId(fallback.id)
     setTemplate(fallback)
+    setConfirmDelete(false)
   }
 
   const handleCopy = async (): Promise<void> => {
@@ -253,15 +247,18 @@ export const SystemPanelTool = (): JSX.Element => {
       <div className='grid min-h-full gap-3 xl:grid-cols-[220px_minmax(260px,1fr)_minmax(260px,1fr)]'>
         <div className='rounded-xl border border-base-300 bg-base-100 p-3'>
           <div className='mb-2 text-sm font-semibold text-base-content'>系统面板模板</div>
-          <Select
-            className='w-full'
+          <select
+            aria-label='系统面板模板'
+            className='select select-sm w-full'
             value={activeTemplateId}
-            options={templateOptions.map((item) => ({
-              value: item.id,
-              label: item.name
-            }))}
-            onChange={handleTemplateChange}
-          />
+            onChange={(event) => handleTemplateChange(event.target.value)}
+          >
+            {templateOptions.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
           <div className='mt-3 space-y-2'>
             {builtins.map((item) => (
               <button
@@ -296,104 +293,146 @@ export const SystemPanelTool = (): JSX.Element => {
 
         <div className='rounded-xl border border-base-300 bg-base-100 p-3'>
           <div className='mb-3 flex items-center gap-2'>
-            <Input
-              className='min-w-0 flex-1'
+            <input
+              aria-label='面板名称'
+              className='input input-sm min-w-0 flex-1'
               value={template.name}
               onChange={(event) => updateTemplateName(event.target.value)}
               placeholder='面板名称'
             />
-            {isCustom && (
-              <Popconfirm
-                title='删除当前自定义模板？'
-                okText='删除'
-                cancelText='取消'
-                onConfirm={deleteCustomTemplate}
-              >
-                <Button size='small' danger icon={<DeleteOutlined />} />
-              </Popconfirm>
-            )}
+            {isCustom &&
+              (confirmDelete ? (
+                <div
+                  role='group'
+                  aria-label='删除当前自定义模板？'
+                  className='flex items-center gap-1'
+                >
+                  <span className='text-xs'>删除当前自定义模板？</span>
+                  <button
+                    type='button'
+                    className='btn btn-error btn-xs'
+                    onClick={deleteCustomTemplate}
+                  >
+                    删除
+                  </button>
+                  <button
+                    type='button'
+                    className='btn btn-ghost btn-xs'
+                    onClick={() => setConfirmDelete(false)}
+                  >
+                    取消
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-sm btn-square text-error'
+                  aria-label='删除模板'
+                  onClick={() => setConfirmDelete(true)}
+                >
+                  <Icon path={mdiDeleteOutline} size={0.7} aria-hidden />
+                </button>
+              ))}
           </div>
 
           <div className='mb-3 flex flex-wrap items-center gap-2'>
-            <Segmented
-              size='small'
-              value={format}
-              onChange={(value) => setFormat(value as SystemPanelFormat)}
-              options={[
-                { value: 'markdown', label: 'Markdown' },
-                { value: 'text', label: '纯文本' },
-                { value: 'json', label: 'JSON' }
-              ]}
-            />
-            <Button size='small' onClick={saveCustomTemplate}>
+            <div className='join' role='radiogroup' aria-label='输出格式'>
+              {(
+                [
+                  { value: 'markdown', label: 'Markdown' },
+                  { value: 'text', label: '纯文本' },
+                  { value: 'json', label: 'JSON' }
+                ] as const
+              ).map((option) => (
+                <label key={option.value} className='join-item'>
+                  <input
+                    className='btn btn-xs'
+                    type='radio'
+                    name='system-panel-format'
+                    aria-label={option.label}
+                    checked={format === option.value}
+                    onChange={() => setFormat(option.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <button type='button' className='btn btn-sm' onClick={saveCustomTemplate}>
               保存模板
-            </Button>
+            </button>
           </div>
 
           <div className='space-y-2'>
             {template.fields.map((field) => (
               <div key={field.key} className='grid grid-cols-[92px_minmax(0,1fr)_24px] gap-1.5'>
-                <Input
-                  size='small'
+                <input
+                  aria-label='字段名称'
+                  className='input input-sm w-full'
                   value={field.label}
                   onChange={(event) => updateFieldLabel(field.key, event.target.value)}
                 />
                 {field.kind === 'textarea' ? (
-                  <Input.TextArea
-                    size='small'
-                    autoSize={{ minRows: 2, maxRows: 4 }}
+                  <textarea
+                    aria-label={`${field.label || '字段'}内容`}
+                    className='textarea textarea-sm field-sizing-content max-h-28 w-full'
+                    rows={2}
                     value={field.value}
                     onChange={(event) => updateFieldValue(field.key, event.target.value)}
                   />
                 ) : field.kind === 'number' ? (
-                  <InputNumber
-                    size='small'
-                    className='w-full'
+                  <input
+                    aria-label={`${field.label || '字段'}内容`}
+                    type='number'
+                    className='input input-sm w-full'
                     value={field.value}
-                    onChange={(value) => updateFieldValue(field.key, value == null ? '' : String(value))}
+                    onChange={(event) => updateFieldValue(field.key, event.target.value)}
                   />
                 ) : (
-                  <Input
-                    size='small'
+                  <input
+                    aria-label={`${field.label || '字段'}内容`}
+                    className='input input-sm w-full'
                     value={field.value}
                     onChange={(event) => updateFieldValue(field.key, event.target.value)}
                   />
                 )}
-                <Button
-                  size='small'
-                  type='text'
-                  danger
-                  icon={<DeleteOutlined />}
+                <button
+                  type='button'
+                  className='btn btn-ghost btn-xs btn-square text-error'
+                  aria-label={`删除${field.label || '字段'}`}
                   onClick={() => removeField(field.key)}
-                />
+                >
+                  <Icon path={mdiDeleteOutline} size={0.65} aria-hidden />
+                </button>
               </div>
             ))}
-            <Button size='small' type='dashed' icon={<PlusOutlined />} onClick={addCustomField}>
+            <button type='button' className='btn btn-outline btn-sm' onClick={addCustomField}>
+              <Icon path={mdiPlus} size={0.7} aria-hidden />
               添加字段
-            </Button>
+            </button>
           </div>
 
           <div className='mt-3'>
-            <Input.TextArea
-              autoSize={{ minRows: 2, maxRows: 4 }}
+            <textarea
+              className='textarea textarea-sm field-sizing-content max-h-28 w-full'
+              rows={2}
               value={aiPrompt}
               onChange={(event) => setAiPrompt(event.target.value)}
               placeholder='补充要求：例如主角为玄修，目标是突破筑基期，奖励一件下品灵器'
             />
             <div className='mt-2 flex justify-end gap-2'>
               {streaming ? (
-                <Button danger size='small' icon={<StopOutlined />} onClick={cancel}>
+                <button type='button' className='btn btn-error btn-sm' onClick={cancel}>
+                  <Icon path={mdiStop} size={0.7} aria-hidden />
                   停止 AI
-                </Button>
+                </button>
               ) : (
-                <Button
-                  type='primary'
-                  size='small'
-                  icon={<RobotOutlined />}
+                <button
+                  type='button'
+                  className='btn btn-primary btn-sm'
                   onClick={() => void handleAIFill()}
                 >
+                  <Icon path={mdiRobotOutline} size={0.7} aria-hidden />
                   AI 填写
-                </Button>
+                </button>
               )}
             </div>
             {streaming && streamText && (
@@ -408,12 +447,14 @@ export const SystemPanelTool = (): JSX.Element => {
           <div className='mb-2 flex items-center justify-between'>
             <div className='text-sm font-semibold text-base-content'>预览</div>
             <div className='flex gap-1'>
-              <Button size='small' icon={<CopyOutlined />} onClick={() => void handleCopy()}>
+              <button type='button' className='btn btn-sm' onClick={() => void handleCopy()}>
+                <Icon path={mdiContentCopy} size={0.7} aria-hidden />
                 复制
-              </Button>
-              <Button size='small' type='primary' icon={<SendOutlined />} onClick={handleInsert}>
+              </button>
+              <button type='button' className='btn btn-primary btn-sm' onClick={handleInsert}>
+                <Icon path={mdiSend} size={0.7} aria-hidden />
                 插入正文
-              </Button>
+              </button>
             </div>
           </div>
           <pre className='max-h-[520px] min-h-[220px] overflow-auto whitespace-pre-wrap break-words rounded-lg border border-base-300 bg-base-200/40 p-3 text-xs leading-6 text-base-content'>

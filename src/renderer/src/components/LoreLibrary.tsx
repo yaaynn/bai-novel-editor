@@ -1,18 +1,5 @@
 import { JSX, useEffect, useMemo, useState } from 'react'
-import { Button, Empty, Input, Modal, Select, Spin } from 'antd'
-import {
-  CameraOutlined,
-  DeleteOutlined,
-  ExclamationCircleOutlined,
-  PlusOutlined,
-  RobotOutlined,
-  SearchOutlined,
-  TagsOutlined,
-  TeamOutlined,
-  ThunderboltOutlined,
-  ToolOutlined,
-  UserOutlined
-} from '@ant-design/icons'
+import { ModalDialog } from './ModalDialog'
 import { useLore } from '../providers/LoreProvider'
 import { buildLoreSearchText, matchesLoreQuery } from '../utils/loreSearch'
 import { checkLoreConflicts } from '../utils/loreConflicts'
@@ -37,12 +24,12 @@ interface LoreLibraryProps {
 
 /** 类型图标映射：共享数据里只存图标标识，渲染层再映射为具体组件 */
 const TYPE_ICONS: Record<LoreIconKey, JSX.Element> = {
-  user: <UserOutlined />,
-  camera: <CameraOutlined />,
-  tool: <ToolOutlined />,
-  thunderbolt: <ThunderboltOutlined />,
-  team: <TeamOutlined />,
-  tag: <TagsOutlined />
+  user: <span className="mdi mdi-account-outline" aria-hidden="true" />,
+  camera: <span className="mdi mdi-camera-outline" aria-hidden="true" />,
+  tool: <span className="mdi mdi-tools" aria-hidden="true" />,
+  thunderbolt: <span className="mdi mdi-lightning-bolt" aria-hidden="true" />,
+  team: <span className="mdi mdi-account-group-outline" aria-hidden="true" />,
+  tag: <span className="mdi mdi-tag-outline" aria-hidden="true" />
 }
 
 /** 设定库：工作区共享的设定数据管理界面 */
@@ -55,10 +42,12 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
   const [query, setQuery] = useState('')
   // 当前选中的条目
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [aliasDraft, setAliasDraft] = useState('')
   // 新建类型弹窗
   const [typeModalOpen, setTypeModalOpen] = useState(false)
   const [newTypeLabel, setNewTypeLabel] = useState('')
   const [newTypeColor, setNewTypeColor] = useState('#1890ff')
+  const [deleteTarget, setDeleteTarget] = useState<LoreEntity | null>(null)
   // AI 补全弹窗的目标条目 ID（null 表示关闭）
   const [completeTargetId, setCompleteTargetId] = useState<string | null>(null)
 
@@ -90,9 +79,7 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
   const visibleEntities = useMemo(() => {
     return lore.entities
       .filter((entity) => activeType === 'all' || entity.type === activeType)
-      .filter((entity) =>
-        matchesLoreQuery(entity, searchTextMap.get(entity.id) ?? '', query)
-      )
+      .filter((entity) => matchesLoreQuery(entity, searchTextMap.get(entity.id) ?? '', query))
       .slice()
       .sort((a, b) => b.updatedAt - a.updatedAt)
   }, [lore.entities, activeType, query, searchTextMap])
@@ -102,6 +89,10 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
     if (selectedId && visibleEntities.some((entity) => entity.id === selectedId)) return
     setSelectedId(visibleEntities[0]?.id ?? null)
   }, [visibleEntities, selectedId])
+
+  useEffect(() => {
+    setAliasDraft('')
+  }, [selectedId])
 
   const selectedEntity = useMemo(
     () => lore.entities.find((entity) => entity.id === selectedId) ?? null,
@@ -117,7 +108,7 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
 
   // AI 补全目标：按 ID 从最新数据中取，避免弹窗持有过期条目
   const completeTarget = completeTargetId
-    ? lore.entities.find((entity) => entity.id === completeTargetId) ?? null
+    ? (lore.entities.find((entity) => entity.id === completeTargetId) ?? null)
     : null
 
   /** 获取类型定义，找不到时返回兜底类型 */
@@ -146,10 +137,20 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
   /** 更新条目的某个字段值 */
   const updateEntityField = (entity: LoreEntity, fieldKey: string, value: string): void => {
     updateEntity(entity.id, {
-      fields: entity.fields.map((field) =>
-        field.key === fieldKey ? { ...field, value } : field
-      )
+      fields: entity.fields.map((field) => (field.key === fieldKey ? { ...field, value } : field))
     })
+  }
+
+  const commitAliasDraft = (entity: LoreEntity): void => {
+    const additions = aliasDraft
+      .split(/[、,，]/)
+      .map((alias) => alias.trim())
+      .filter(Boolean)
+    if (additions.length === 0) return
+    updateEntity(entity.id, {
+      aliases: Array.from(new Set([...entity.aliases, ...additions]))
+    })
+    setAliasDraft('')
   }
 
   /** 新建条目：当前筛选为“全部”时默认使用第一个类型 */
@@ -166,22 +167,19 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
 
   /** 删除条目 */
   const handleDeleteEntity = (entity: LoreEntity): void => {
-    Modal.confirm({
-      title: '删除设定',
-      content: `确定删除「${entity.name || '未命名'}」吗？此操作不可撤销。`,
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: () => {
-        // 先确定删除后要选中的下一条，避免界面闪烁
-        const nextEntity = visibleEntities.find((item) => item.id !== entity.id) ?? null
-        updateLore((prev) => ({
-          ...prev,
-          entities: prev.entities.filter((item) => item.id !== entity.id)
-        }))
-        setSelectedId(nextEntity?.id ?? null)
-      }
-    })
+    setDeleteTarget(entity)
+  }
+
+  const confirmDeleteEntity = (): void => {
+    if (!deleteTarget) return
+    // 先确定删除后要选中的下一条，避免界面闪烁
+    const nextEntity = visibleEntities.find((item) => item.id !== deleteTarget.id) ?? null
+    updateLore((prev) => ({
+      ...prev,
+      entities: prev.entities.filter((item) => item.id !== deleteTarget.id)
+    }))
+    setSelectedId(nextEntity?.id ?? null)
+    setDeleteTarget(null)
   }
 
   /** 修改条目类型时补齐新类型的模板字段，保留已有字段值 */
@@ -245,88 +243,115 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
 
   if (loading) {
     return (
-      <div className='h-full flex flex-col items-center justify-center gap-3'>
-        <Spin size='large' />
-        <div className='text-sm text-gray-500'>正在加载设定库…</div>
+      <div className="flex h-full flex-col items-center justify-center gap-3">
+        <span className="loading loading-spinner loading-lg" />
+        <div className="text-sm text-ai-muted">正在加载设定库…</div>
       </div>
     )
   }
 
   return (
-    <div className='h-full flex flex-col bg-white'>
+    <div className="flex h-full flex-col bg-ai-surface text-base-content">
       {/* 顶部状态栏 */}
-      <div className='px-4 py-2 border-b border-gray-200 flex items-center justify-between shrink-0'>
-        <div className='font-medium text-gray-800'>设定库</div>
-        <div className='flex items-center gap-3'>
-          <span className='text-xs text-gray-400'>{saveStatusText}</span>
-          <Button size='small' onClick={() => void flushSave()} disabled={saving}>
+      <div className="flex shrink-0 items-center justify-between border-b border-ai-border px-4 py-2">
+        <div className="font-medium text-ai-text-strong">设定库</div>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-ai-muted">{saveStatusText}</span>
+          <button
+            type="button"
+            className="btn btn-sm"
+            onClick={() => void flushSave()}
+            disabled={saving}
+          >
             立即保存
-          </Button>
+          </button>
         </div>
       </div>
 
-      <div className='flex-1 min-h-0 flex'>
+      <div className="flex min-h-0 flex-1">
         {/* 左侧：类型筛选与新建 */}
-        <div className='w-40 border-r border-gray-200 flex flex-col shrink-0'>
-          <div className='p-2'>
-            <Button type='primary' block icon={<PlusOutlined />} onClick={handleCreateEntity}>
-              新建条目
-            </Button>
-          </div>
-          <div className='flex-1 overflow-auto px-2 pb-2'>
+        <div className="flex w-40 shrink-0 flex-col border-r border-ai-border">
+          <div className="p-2">
             <button
-              type='button'
-              className={`w-full flex items-center justify-between px-2 py-1.5 mb-1 rounded text-sm ${
-                activeType === 'all' ? 'bg-blue-50 text-blue-600' : 'hover:bg-gray-50'
+              type="button"
+              className="btn btn-primary btn-sm w-full"
+              onClick={handleCreateEntity}
+            >
+              <span className="mdi mdi-plus" aria-hidden="true" />
+              新建条目
+            </button>
+          </div>
+          <div className="flex-1 overflow-auto px-2 pb-2">
+            <button
+              type="button"
+              className={`mb-1 flex w-full items-center justify-between rounded px-2 py-1.5 text-sm ${
+                activeType === 'all' ? 'bg-primary/10 text-primary' : 'hover:bg-base-200'
               }`}
               onClick={() => setActiveType('all')}
             >
               <span>全部</span>
-              <span className='text-xs text-gray-400'>{lore.entities.length}</span>
+              <span className="text-xs text-ai-muted">{lore.entities.length}</span>
             </button>
             {lore.types.map((type) => (
               <button
                 key={type.key}
-                type='button'
-                className={`w-full flex items-center justify-between px-2 py-1.5 mb-1 rounded text-sm ${
-                  activeType === type.key ? 'bg-blue-50 text-blue-600' : 'hover:bg-gray-50'
+                type="button"
+                className={`mb-1 flex w-full items-center justify-between rounded px-2 py-1.5 text-sm ${
+                  activeType === type.key ? 'bg-primary/10 text-primary' : 'hover:bg-base-200'
                 }`}
                 onClick={() => setActiveType(type.key)}
               >
-                <span className='flex items-center gap-1.5 truncate'>
+                <span className="flex items-center gap-1.5 truncate">
                   <span
-                    className='inline-block w-2 h-2 rounded-full shrink-0'
+                    className="inline-block h-2 w-2 shrink-0 rounded-full"
                     style={{ backgroundColor: type.color }}
                   />
                   {TYPE_ICONS[type.iconKey] ?? TYPE_ICONS.tag}
-                  <span className='truncate'>{type.label}</span>
+                  <span className="truncate">{type.label}</span>
                 </span>
-                <span className='text-xs text-gray-400'>{typeCountMap.get(type.key) ?? 0}</span>
+                <span className="text-xs text-ai-muted">{typeCountMap.get(type.key) ?? 0}</span>
               </button>
             ))}
           </div>
-          <div className='p-2 border-t border-gray-200'>
-            <Button block type='dashed' onClick={() => setTypeModalOpen(true)}>
+          <div className="border-t border-ai-border p-2">
+            <button
+              type="button"
+              className="btn btn-outline btn-sm w-full"
+              onClick={() => setTypeModalOpen(true)}
+            >
               新建类型
-            </Button>
+            </button>
           </div>
         </div>
 
         {/* 中间：搜索与条目列表 */}
-        <div className='w-72 border-r border-gray-200 flex flex-col shrink-0'>
-          <div className='p-2 border-b border-gray-200'>
-            <Input
-              allowClear
-              prefix={<SearchOutlined className='text-gray-400' />}
-              placeholder='名称 / 别名 / 拼音 / 首字母'
+        <div className="flex w-72 shrink-0 flex-col border-r border-ai-border">
+          <div className="join border-b border-ai-border p-2">
+            <span className="btn btn-sm join-item pointer-events-none">
+              <span className="mdi mdi-magnify text-ai-muted" aria-hidden="true" />
+            </span>
+            <input
+              className="input input-sm join-item min-w-0 flex-1"
+              aria-label="搜索设定"
+              placeholder="名称 / 别名 / 拼音 / 首字母"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
+            {query && (
+              <button
+                type="button"
+                className="btn btn-sm join-item"
+                aria-label="清空搜索"
+                onClick={() => setQuery('')}
+              >
+                <span className="mdi mdi-close" aria-hidden="true" />
+              </button>
+            )}
           </div>
-          <div className='flex-1 overflow-auto'>
+          <div className="flex-1 overflow-auto">
             {visibleEntities.length === 0 ? (
-              <div className='h-full flex items-center justify-center p-4'>
-                <Empty description={query ? '没有匹配的设定' : '还没有设定'} />
+              <div className="flex h-full items-center justify-center p-4 text-sm text-ai-muted">
+                {query ? '没有匹配的设定' : '还没有设定'}
               </div>
             ) : (
               visibleEntities.map((entity) => {
@@ -334,25 +359,23 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
                 return (
                   <button
                     key={entity.id}
-                    type='button'
-                    className={`w-full text-left px-3 py-2 border-b border-gray-100 ${
-                      entity.id === selectedId ? 'bg-blue-50' : 'hover:bg-gray-50'
+                    type="button"
+                    className={`w-full border-b border-ai-border px-3 py-2 text-left ${
+                      entity.id === selectedId ? 'bg-primary/10' : 'hover:bg-base-200'
                     }`}
                     onClick={() => setSelectedId(entity.id)}
                   >
-                    <div className='flex items-center gap-1.5'>
+                    <div className="flex items-center gap-1.5">
                       <span
-                        className='inline-block w-2 h-2 rounded-full shrink-0'
+                        className="inline-block w-2 h-2 rounded-full shrink-0"
                         style={{ backgroundColor: entity.color || type.color }}
                       />
-                      <span className='text-sm font-medium truncate'>
+                      <span className="truncate text-sm font-medium text-ai-text-strong">
                         {entity.name || '未命名'}
                       </span>
-                      <span className='ml-auto text-xs text-gray-400 shrink-0'>
-                        {type.label}
-                      </span>
+                      <span className="ml-auto shrink-0 text-xs text-ai-muted">{type.label}</span>
                     </div>
-                    <div className='mt-0.5 text-xs text-gray-400 truncate'>
+                    <div className="mt-0.5 truncate text-xs text-ai-muted">
                       {entity.summary || entity.aliases.join(' / ') || '暂无简介'}
                     </div>
                   </button>
@@ -363,83 +386,111 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
         </div>
 
         {/* 右侧：条目详情 */}
-        <div className='flex-1 min-w-0 overflow-auto'>
+        <div className="flex-1 min-w-0 overflow-auto">
           {!selectedEntity ? (
-            <div className='h-full flex items-center justify-center'>
-              <Empty description='选择或新建一个设定' />
+            <div className="flex h-full items-center justify-center text-sm text-ai-muted">
+              选择或新建一个设定
             </div>
           ) : (
-            <div className='p-4 space-y-4'>
+            <div className="space-y-4 p-4">
               {/* 基础信息 */}
-              <div className='flex items-start gap-3'>
-                <Input
-                  size='large'
-                  placeholder='名称'
+              <div className="flex items-start gap-3">
+                <input
+                  className="input input-sm min-w-0 flex-1"
+                  aria-label="设定名称"
+                  placeholder="名称"
                   value={selectedEntity.name}
                   onChange={(event) =>
                     updateEntity(selectedEntity.id, { name: event.target.value })
                   }
                 />
-                <Select
-                  size='large'
-                  className='w-32 shrink-0'
+                <select
+                  className="select select-sm w-32 shrink-0"
+                  aria-label="设定类型"
                   value={selectedEntity.type}
-                  onChange={(value) => handleChangeEntityType(selectedEntity, value)}
-                  options={lore.types.map((type) => ({
-                    value: type.key,
-                    label: type.label
-                  }))}
-                />
-                <Button
-                  size='large'
-                  icon={<RobotOutlined />}
+                  onChange={(event) => handleChangeEntityType(selectedEntity, event.target.value)}
+                >
+                  {lore.types.map((type) => (
+                    <option key={type.key} value={type.key}>
+                      {type.label}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn btn-sm"
                   onClick={() => setCompleteTargetId(selectedEntity.id)}
                 >
+                  <span className="mdi mdi-robot-outline" aria-hidden="true" />
                   AI 补全
-                </Button>
-                <Button
-                  danger
-                  size='large'
-                  icon={<DeleteOutlined />}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-error btn-outline btn-sm"
                   onClick={() => handleDeleteEntity(selectedEntity)}
                 >
+                  <span className="mdi mdi-delete-outline" aria-hidden="true" />
                   删除
-                </Button>
+                </button>
               </div>
 
               {/* 名称/别名冲突提示：仅提醒，不阻止保存 */}
               {entityConflicts.length > 0 && (
-                <div className='rounded-md border border-orange-200 bg-orange-50 px-3 py-2 space-y-1'>
-                  {entityConflicts.map((conflict) => (
-                    <div
-                      key={conflict.message}
-                      className='flex items-start gap-1 text-xs text-orange-600'
-                    >
-                      <ExclamationCircleOutlined className='mt-0.5 shrink-0' />
-                      <span>{conflict.message}</span>
-                    </div>
-                  ))}
+                <div role="status" className="alert alert-warning py-2">
+                  <div className="space-y-1">
+                    {entityConflicts.map((conflict) => (
+                      <div key={conflict.message} className="flex items-start gap-1 text-xs">
+                        <span className="mdi mdi-alert-circle mt-0.5 shrink-0" aria-hidden="true" />
+                        <span>{conflict.message}</span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
 
-              <div className='grid grid-cols-2 gap-3'>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <div className='text-xs text-gray-500 mb-1'>别名 / 称号</div>
-                  <Select
-                    mode='tags'
-                    className='w-full'
-                    placeholder='输入后回车添加'
-                    tokenSeparators={[',', '，']}
-                    value={selectedEntity.aliases}
-                    onChange={(values) =>
-                      updateEntity(selectedEntity.id, { aliases: values })
-                    }
-                  />
+                  <div className="mb-1 text-xs text-ai-muted">别名 / 称号</div>
+                  <div className="flex min-h-9 flex-wrap items-center gap-1 rounded border border-ai-border bg-ai-surface px-2 py-1">
+                    {selectedEntity.aliases.map((alias) => (
+                      <span key={alias} className="badge badge-ghost gap-1">
+                        {alias}
+                        <button
+                          type="button"
+                          className="text-ai-muted hover:text-error"
+                          aria-label={`删除别名 ${alias}`}
+                          onClick={() =>
+                            updateEntity(selectedEntity.id, {
+                              aliases: selectedEntity.aliases.filter((item) => item !== alias)
+                            })
+                          }
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                    <input
+                      className="min-w-24 flex-1 bg-transparent text-sm outline-none"
+                      aria-label="新增别名"
+                      placeholder="输入后回车添加"
+                      value={aliasDraft}
+                      onChange={(event) => setAliasDraft(event.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          commitAliasDraft(selectedEntity)
+                        }
+                      }}
+                      onBlur={() => commitAliasDraft(selectedEntity)}
+                    />
+                  </div>
                 </div>
                 <div>
-                  <div className='text-xs text-gray-500 mb-1'>一句话简介（悬停显示）</div>
-                  <Input
-                    placeholder='例如：青云宗大弟子，剑法出众'
+                  <label className="mb-1 block text-xs text-ai-muted">一句话简介（悬停显示）</label>
+                  <input
+                    className="input input-sm w-full"
+                    placeholder="例如：青云宗大弟子，剑法出众"
+                    aria-label="一句话简介"
                     value={selectedEntity.summary}
                     onChange={(event) =>
                       updateEntity(selectedEntity.id, { summary: event.target.value })
@@ -448,11 +499,13 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
                 </div>
               </div>
 
-              <div className='grid grid-cols-2 gap-3'>
+              <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <div className='text-xs text-gray-500 mb-1'>头像 / 图片路径</div>
-                  <Input
-                    placeholder='可选，例如 images/hero.png'
+                  <label className="mb-1 block text-xs text-ai-muted">头像 / 图片路径</label>
+                  <input
+                    className="input input-sm w-full"
+                    aria-label="头像 / 图片路径"
+                    placeholder="可选，例如 images/hero.png"
                     value={selectedEntity.avatar ?? ''}
                     onChange={(event) =>
                       updateEntity(selectedEntity.id, {
@@ -462,17 +515,19 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
                   />
                 </div>
                 <div>
-                  <div className='text-xs text-gray-500 mb-1'>高亮颜色</div>
-                  <div className='flex items-center gap-2'>
+                  <div className="mb-1 text-xs text-ai-muted">高亮颜色</div>
+                  <div className="flex items-center gap-2">
                     <input
-                      type='color'
-                      className='w-9 h-8 p-0 border border-gray-300 rounded cursor-pointer'
+                      type="color"
+                      className="h-8 w-9 cursor-pointer rounded border border-ai-border p-0"
                       value={selectedEntity.color || getType(selectedEntity.type).color}
                       onChange={(event) =>
                         updateEntity(selectedEntity.id, { color: event.target.value })
                       }
                     />
-                    <Input
+                    <input
+                      className="input input-sm min-w-0 flex-1"
+                      aria-label="高亮颜色值"
                       value={selectedEntity.color ?? ''}
                       placeholder={`默认：${getType(selectedEntity.type).color}`}
                       onChange={(event) =>
@@ -482,12 +537,13 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
                       }
                     />
                     {selectedEntity.color && (
-                      <Button
-                        size='small'
+                      <button
+                        type="button"
+                        className="btn btn-sm"
                         onClick={() => updateEntity(selectedEntity.id, { color: undefined })}
                       >
                         恢复默认
-                      </Button>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -495,22 +551,23 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
 
               {/* 类型字段 */}
               <div>
-                <div className='flex items-center justify-between mb-2'>
-                  <div className='text-sm font-medium text-gray-700'>设定字段</div>
-                  <Button
-                    size='small'
-                    type='dashed'
-                    icon={<PlusOutlined />}
+                <div className="mb-2 flex items-center justify-between">
+                  <div className="text-sm font-medium text-ai-text-strong">设定字段</div>
+                  <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
                     onClick={() => handleAddCustomField(selectedEntity)}
                   >
+                    <span className="mdi mdi-plus" aria-hidden="true" />
                     添加字段
-                  </Button>
+                  </button>
                 </div>
-                <div className='space-y-2'>
+                <div className="space-y-2">
                   {selectedEntity.fields.map((field) => (
-                    <div key={field.key} className='flex items-center gap-2'>
-                      <Input
-                        className='w-32 shrink-0'
+                    <div key={field.key} className="flex items-center gap-2">
+                      <input
+                        className="input input-sm w-32 shrink-0"
+                        aria-label="字段名称"
                         value={field.label}
                         onChange={(event) => {
                           const label = event.target.value
@@ -521,32 +578,38 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
                           })
                         }}
                       />
-                      <Input
+                      <input
+                        className="input input-sm min-w-0 flex-1"
+                        aria-label={`${field.label}字段值`}
                         value={field.value}
                         onChange={(event) =>
                           updateEntityField(selectedEntity, field.key, event.target.value)
                         }
                       />
-                      <Button
-                        type='text'
-                        danger
-                        icon={<DeleteOutlined />}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm btn-square text-error"
+                        aria-label={`删除字段 ${field.label}`}
                         onClick={() => handleRemoveField(selectedEntity, field.key)}
-                      />
+                      >
+                        <span className="mdi mdi-delete-outline" aria-hidden="true" />
+                      </button>
                     </div>
                   ))}
                   {selectedEntity.fields.length === 0 && (
-                    <div className='text-xs text-gray-400'>该类型还没有字段，可点击“添加字段”</div>
+                    <div className="text-xs text-ai-muted">该类型还没有字段，可点击“添加字段”</div>
                   )}
                 </div>
               </div>
 
               {/* 详情 */}
               <div>
-                <div className='text-sm font-medium text-gray-700 mb-2'>详情（Markdown）</div>
-                <Input.TextArea
+                <div className="mb-2 text-sm font-medium text-ai-text-strong">详情（Markdown）</div>
+                <textarea
+                  className="textarea textarea-sm w-full"
+                  aria-label="详情（Markdown）"
                   rows={8}
-                  placeholder='详细描述、背景故事、外貌、能力等'
+                  placeholder="详细描述、背景故事、外貌、能力等"
                   value={selectedEntity.description}
                   onChange={(event) =>
                     updateEntity(selectedEntity.id, { description: event.target.value })
@@ -568,42 +631,73 @@ export const LoreLibrary = ({ request }: LoreLibraryProps): JSX.Element => {
       )}
 
       {/* 新建类型弹窗 */}
-      {typeModalOpen && (
-        <Modal
-          open
-          title='新建设定类型'
-          okText='创建'
-          cancelText='取消'
-          onOk={handleCreateType}
-          onCancel={() => setTypeModalOpen(false)}
-        >
-          <div className='space-y-3 py-2'>
-            <div>
-              <div className='text-xs text-gray-500 mb-1'>类型名称</div>
-              <Input
-                placeholder='例如：丹药、功法、组织'
-                value={newTypeLabel}
-                onChange={(event) => setNewTypeLabel(event.target.value)}
+      <ModalDialog
+        open={typeModalOpen}
+        title="新建设定类型"
+        onClose={() => setTypeModalOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setTypeModalOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleCreateType}
+              disabled={!newTypeLabel.trim()}
+            >
+              创建
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-3 py-2">
+          <div>
+            <label className="mb-1 block text-xs text-ai-muted">类型名称</label>
+            <input
+              className="input input-sm w-full"
+              aria-label="类型名称"
+              placeholder="例如：丹药、功法、组织"
+              value={newTypeLabel}
+              onChange={(event) => setNewTypeLabel(event.target.value)}
+            />
+          </div>
+          <div>
+            <div className="mb-1 text-xs text-ai-muted">默认颜色</div>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                className="h-8 w-9 cursor-pointer rounded border border-ai-border p-0"
+                value={newTypeColor}
+                onChange={(event) => setNewTypeColor(event.target.value)}
+              />
+              <input
+                className="input input-sm flex-1"
+                aria-label="类型颜色值"
+                value={newTypeColor}
+                onChange={(event) => setNewTypeColor(event.target.value)}
               />
             </div>
-            <div>
-              <div className='text-xs text-gray-500 mb-1'>默认颜色</div>
-              <div className='flex items-center gap-2'>
-                <input
-                  type='color'
-                  className='w-9 h-8 p-0 border border-gray-300 rounded cursor-pointer'
-                  value={newTypeColor}
-                  onChange={(event) => setNewTypeColor(event.target.value)}
-                />
-                <Input
-                  value={newTypeColor}
-                  onChange={(event) => setNewTypeColor(event.target.value)}
-                />
-              </div>
-            </div>
           </div>
-        </Modal>
-      )}
+        </div>
+      </ModalDialog>
+      <ModalDialog
+        open={deleteTarget !== null}
+        title="删除设定"
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setDeleteTarget(null)}>
+              取消
+            </button>
+            <button type="button" className="btn btn-error btn-sm" onClick={confirmDeleteEntity}>
+              删除
+            </button>
+          </>
+        }
+      >
+        <p>确定删除「{deleteTarget?.name || '未命名'}」吗？此操作不可撤销。</p>
+      </ModalDialog>
     </div>
   )
 }

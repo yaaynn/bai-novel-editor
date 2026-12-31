@@ -1,5 +1,6 @@
-import { useEffect, useState, type JSX } from 'react'
-import { Button, Input, Modal, Select, message } from 'antd'
+import { useEffect, useRef, useState, type JSX } from 'react'
+import { message } from '../notifications'
+import { ModalDialog } from '../ModalDialog'
 import type { RelationDirection, RelationEdge } from '../../../../utils/relations'
 
 interface RelationEditModalProps {
@@ -29,6 +30,11 @@ export const RelationEditModal = (props: RelationEditModalProps): JSX.Element =>
   const [label, setLabel] = useState('')
   const [description, setDescription] = useState('')
   const [direction, setDirection] = useState<RelationDirection>('forward')
+  const labelRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (open) labelRef.current?.focus()
+  }, [open])
 
   // 打开或切换连线时回填当前值
   useEffect(() => {
@@ -48,62 +54,72 @@ export const RelationEditModal = (props: RelationEditModalProps): JSX.Element =>
   }
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       title='编辑关系'
       width={480}
-      onCancel={onCancel}
+      onClose={onCancel}
       footer={
-        <div className='flex items-center justify-between'>
-          <Button danger onClick={onDelete}>
+        <div className='flex w-full items-center justify-between'>
+          <button type='button' className='btn btn-error btn-outline btn-sm' onClick={onDelete}>
             删除关系
-          </Button>
+          </button>
           <div className='flex gap-2'>
-            <Button onClick={onCancel}>取消</Button>
-            <Button type='primary' onClick={handleSave}>
+            <button type='button' className='btn btn-sm' onClick={onCancel}>取消</button>
+            <button type='button' className='btn btn-primary btn-sm' onClick={handleSave}>
               保存
-            </Button>
+            </button>
           </div>
         </div>
       }
     >
       <div className='space-y-4'>
-        <div className='rounded-md bg-gray-50 px-3 py-2 text-xs text-gray-500'>
-          <span className='text-gray-700'>{sourceName}</span>
+        <div className='rounded-md bg-base-200 px-3 py-2 text-xs text-base-content/60'>
+          <span className='text-base-content/80'>{sourceName}</span>
           <span className='mx-2'>→</span>
-          <span className='text-gray-700'>{targetName}</span>
+          <span className='text-base-content/80'>{targetName}</span>
         </div>
-        <div>
-          <div className='mb-1 text-xs text-gray-500'>关系名称</div>
-          <Input
-            autoFocus
+        <label className='block'>
+          <span className='mb-1 block text-xs text-base-content/60'>关系名称</span>
+          <input
+            ref={labelRef}
+            className='input input-sm w-full'
             maxLength={30}
             placeholder='例如：师徒、位于、持有'
             value={label}
             onChange={(event) => setLabel(event.target.value)}
           />
-        </div>
-        <div>
-          <div className='mb-1 text-xs text-gray-500'>方向</div>
-          <Select
-            className='w-full'
+        </label>
+        <label className='block'>
+          <span className='mb-1 block text-xs text-base-content/60'>方向</span>
+          <select
+            className='select select-sm w-full'
             value={direction}
-            onChange={(value) => setDirection(value)}
-            options={DIRECTION_OPTIONS}
-          />
-        </div>
+            onChange={(event) => {
+              const option = DIRECTION_OPTIONS.find((item) => item.value === event.target.value)
+              if (option) setDirection(option.value)
+            }}
+          >
+            {DIRECTION_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </label>
         <div>
-          <div className='mb-1 text-xs text-gray-500'>描述（可选）</div>
-          <Input.TextArea
-            rows={3}
-            maxLength={200}
-            showCount
-            placeholder='补充这段关系的背景或说明'
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
+          <label className='block'>
+            <span className='mb-1 block text-xs text-base-content/60'>描述（可选）</span>
+            <textarea
+              className='textarea textarea-sm w-full'
+              rows={3}
+              maxLength={200}
+              placeholder='补充这段关系的背景或说明'
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          <div className='text-right text-xs text-base-content/60'>{description.length} / 200</div>
         </div>
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

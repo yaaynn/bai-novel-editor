@@ -1,5 +1,6 @@
-import { useEffect, useState, type JSX } from 'react'
-import { Button, Input, Modal, Select, message } from 'antd'
+import { useEffect, useRef, useState, type JSX } from 'react'
+import { message } from '../notifications'
+import { ModalDialog } from '../ModalDialog'
 import type { ChapterInfo } from '../../types/novel'
 
 interface VersionModalProps {
@@ -34,6 +35,11 @@ export const VersionModal = (props: VersionModalProps): JSX.Element => {
 
   const [name, setName] = useState('')
   const [chapterId, setChapterId] = useState<string | undefined>()
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (open) nameRef.current?.focus()
+  }, [open])
 
   // 每次打开时使用最新默认值
   useEffect(() => {
@@ -54,51 +60,55 @@ export const VersionModal = (props: VersionModalProps): JSX.Element => {
   const boundVersionName = chapterId ? chapterVersionNames.get(chapterId) : undefined
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       title={mode === 'create' ? '新建关系图版本' : '编辑关系图版本'}
       width={440}
-      onCancel={onCancel}
+      onClose={onCancel}
       footer={
         <div className='flex justify-end gap-2'>
-          <Button onClick={onCancel}>取消</Button>
-          <Button type='primary' onClick={handleConfirm}>
+          <button type='button' className='btn btn-sm' onClick={onCancel}>取消</button>
+          <button type='button' className='btn btn-primary btn-sm' onClick={handleConfirm}>
             {mode === 'create' ? '创建' : '保存'}
-          </Button>
+          </button>
         </div>
       }
     >
       <div className='space-y-4'>
         {mode === 'create' && (
-          <div className='rounded-md bg-blue-50 px-3 py-2 text-xs text-blue-600'>
+          <div className='rounded-md bg-info/10 px-3 py-2 text-xs text-info'>
             新版本会复制当前版本的节点与连线，之后可独立编辑，不影响旧版本。
           </div>
         )}
-        <div>
-          <div className='mb-1 text-xs text-gray-500'>版本名称</div>
-          <Input
-            autoFocus
+        <label className='block'>
+          <span className='mb-1 block text-xs text-base-content/60'>版本名称</span>
+          <input
+            ref={nameRef}
+            className='input input-sm w-full'
             maxLength={40}
             placeholder='例如：第一章关系'
             value={name}
             onChange={(event) => setName(event.target.value)}
           />
-        </div>
+        </label>
         <div>
-          <div className='mb-1 text-xs text-gray-500'>绑定章节（可选）</div>
-          <Select
-            allowClear
-            className='w-full'
-            placeholder='不绑定章节（通用版本）'
-            value={chapterId}
-            onChange={(value) => setChapterId(value)}
-            options={chapters.map((chapter) => ({
-              value: chapter.id,
-              label: chapterVersionNames.has(chapter.id)
-                ? `${chapter.title}（已有版本：${chapterVersionNames.get(chapter.id)}）`
-                : chapter.title
-            }))}
-          />
+          <label className='block'>
+            <span className='mb-1 block text-xs text-base-content/60'>绑定章节（可选）</span>
+            <select
+              className='select select-sm w-full'
+              value={chapterId ?? ''}
+              onChange={(event) => setChapterId(event.target.value || undefined)}
+            >
+              <option value=''>不绑定章节（通用版本）</option>
+              {chapters.map((chapter) => (
+                <option key={chapter.id} value={chapter.id}>
+                  {chapterVersionNames.has(chapter.id)
+                    ? `${chapter.title}（已有版本：${chapterVersionNames.get(chapter.id)}）`
+                    : chapter.title}
+                </option>
+              ))}
+            </select>
+          </label>
           {boundVersionName && (
             <div className='mt-1 text-xs text-amber-500'>
               该章节已绑定版本「{boundVersionName}」，从章节打开时将优先显示最近更新的版本。
@@ -106,6 +116,6 @@ export const VersionModal = (props: VersionModalProps): JSX.Element => {
           )}
         </div>
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

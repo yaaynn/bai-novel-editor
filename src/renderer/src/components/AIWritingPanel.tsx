@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import { Button, Input, Popconfirm, Popover, Select, Switch, Tag, Tooltip, message } from 'antd'
+import { message } from './notifications'
 import {
   CheckOutlined,
   CloseOutlined,
@@ -12,7 +12,7 @@ import {
   ReloadOutlined,
   SelectOutlined,
   SettingOutlined
-} from '@ant-design/icons'
+} from './icons'
 import type { EditorBridge } from '../editor/editor-bridge'
 import type { LoreAISettings } from '../../../utils/lore-ai'
 import type { LoreEntity, LoreFile } from '../../../utils/lore'
@@ -235,9 +235,7 @@ function normalizeStoredMessages(raw: unknown): ChatMessage[] {
         : undefined,
       userInput: typeof value.userInput === 'string' ? value.userInput : undefined,
       references:
-        value.references === undefined
-          ? undefined
-          : normalizeAIWritingReferences(value.references)
+        value.references === undefined ? undefined : normalizeAIWritingReferences(value.references)
     })
   }
   return result
@@ -264,8 +262,7 @@ function loadSessionData(novelPath: string): {
         return [
           {
             id: value.id,
-            title:
-              typeof value.title === 'string' && value.title.trim() ? value.title : '新会话',
+            title: typeof value.title === 'string' && value.title.trim() ? value.title : '新会话',
             createdAt: typeof value.createdAt === 'number' ? value.createdAt : now,
             updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : now,
             messages: normalizeStoredMessages(value.messages)
@@ -389,9 +386,7 @@ function matchLoreEntities(lore: LoreFile, query: string): LoreEntity[] {
   if (!needle) return []
   return lore.entities
     .filter((entity) =>
-      [entity.name, ...(entity.aliases ?? [])].some((name) =>
-        name.toLowerCase().includes(needle)
-      )
+      [entity.name, ...(entity.aliases ?? [])].some((name) => name.toLowerCase().includes(needle))
     )
     .slice(0, 8)
 }
@@ -530,7 +525,9 @@ export const AIWritingPanel = ({
   // 是否在写作时携带故事大纲：按小说记忆，默认开启
   const [useOutline, setUseOutline] = useState<boolean>(() => {
     try {
-      const saved = localStorage.getItem(`${LocalStorageKeys.AI_WRITING_OUTLINE_ENABLED}:${novelPath}`)
+      const saved = localStorage.getItem(
+        `${LocalStorageKeys.AI_WRITING_OUTLINE_ENABLED}:${novelPath}`
+      )
       return saved === null ? true : saved === '1'
     } catch {
       return true
@@ -587,9 +584,9 @@ export const AIWritingPanel = ({
 
   // 快捷选择优先；选择失效时回退到写作任务的默认配置
   const activeProfile = settings
-    ? settings.profiles.find((profile) => profile.id === selectedProfileId) ??
+    ? (settings.profiles.find((profile) => profile.id === selectedProfileId) ??
       settings.profiles.find((profile) => profile.id === settings.defaults.writing) ??
-      settings.profiles[0]
+      settings.profiles[0])
     : undefined
   // 可选模型：配置自身的模型始终在列表中，其余来自扫描后启用的模型
   const modelOptions = activeProfile
@@ -806,9 +803,7 @@ export const AIWritingPanel = ({
       if (event.type === 'delta') {
         updateMessages((prev) =>
           prev.map((item) =>
-            item.id === event.requestId
-              ? { ...item, content: item.content + event.delta }
-              : item
+            item.id === event.requestId ? { ...item, content: item.content + event.delta } : item
           )
         )
         return
@@ -1030,8 +1025,7 @@ export const AIWritingPanel = ({
         requestId,
         messages: apiMessages,
         selection: includeSelection ? snapshot.selectionText : '',
-        before:
-          context.beforeLength > 0 ? snapshot.before.slice(-context.beforeLength) : '',
+        before: context.beforeLength > 0 ? snapshot.before.slice(-context.beforeLength) : '',
         after: context.afterLength > 0 ? snapshot.after.slice(0, context.afterLength) : '',
         chapterTitle: context.includeChapterTitle ? chapterTitle : undefined,
         mode,
@@ -1351,9 +1345,7 @@ export const AIWritingPanel = ({
   }): Promise<void> => {
     setChapterPopoverOpen(false)
     try {
-      const contents = await window.api.readChapters([
-        { file: chapter.file, novelPath }
-      ])
+      const contents = await window.api.readChapters([{ file: chapter.file, novelPath }])
       const content = contents[0]?.content?.trim() ?? ''
       if (!content) {
         message.warning('该章节还没有正文内容')
@@ -1380,7 +1372,9 @@ export const AIWritingPanel = ({
     const index = text.lastIndexOf('@')
     const next = index >= 0 ? `${text.slice(0, index)}@${entity.name} ` : `${text}@${entity.name} `
     setInput(next)
-    addReference(buildLoreReference(entity, loreTypeLabels.get(entity.type) ?? entity.type ?? '未分类'))
+    addReference(
+      buildLoreReference(entity, loreTypeLabels.get(entity.type) ?? entity.type ?? '未分类')
+    )
   }
 
   /** 保存写作偏好 */
@@ -1467,15 +1461,15 @@ export const AIWritingPanel = ({
     0
   )
   return (
-    <div className='flex h-full w-full min-w-0 flex-col border-l border-base-300 bg-base-100 text-base-content'>
+    <div className="flex h-full w-full min-w-0 flex-col border-l border-base-300 bg-base-100 text-base-content">
       {/* 面板标题栏：新对话、服务设置与关闭 */}
-      <div className='flex h-12 shrink-0 items-center justify-between border-b border-base-300 bg-base-100 px-3'>
-        <div className='min-w-0'>
-          <div className='flex items-center gap-2 text-sm font-semibold text-base-content'>
-            <EditOutlined className='text-primary' />
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-base-300 bg-base-100 px-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-2 text-sm font-semibold text-base-content">
+            <EditOutlined className="text-primary" />
             AI 写作
           </div>
-          <div className='truncate text-[11px] text-base-content/45'>
+          <div className="truncate text-[11px] text-base-content/45">
             {settings
               ? activeProfile
                 ? `${activeProfile.name} · ${activeModel}`
@@ -1483,109 +1477,127 @@ export const AIWritingPanel = ({
               : '加载中…'}
           </div>
         </div>
-        <div className='flex shrink-0 items-center gap-0.5'>
-          <Popover
-            trigger='click'
-            placement='bottomRight'
-            open={sessionsOpen}
-            onOpenChange={setSessionsOpen}
-            content={
-              // 阻止内部点击冒泡，避免会话弹层在重命名、删除时被误关闭
+        <div className="flex shrink-0 items-center gap-0.5">
+          <div className="relative">
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              title="会话记录"
+              aria-label="会话记录"
+              aria-expanded={sessionsOpen}
+              onClick={() => setSessionsOpen((open) => !open)}
+            >
+              <HistoryOutlined />
+            </button>
+            {sessionsOpen && (
               <div
-                className='w-64'
+                className="absolute right-0 top-full z-50 mt-2 w-64 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl"
                 onMouseDown={(event) => event.stopPropagation()}
                 onClick={(event) => event.stopPropagation()}
               >
-                <div className='mb-2 flex items-center justify-between'>
-                  <span className='text-xs font-medium text-gray-600'>会话记录</span>
-                  <Button size='small' type='link' onClick={handleNewSession}>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-base-content/70">会话记录</span>
+                  <button type="button" className="btn btn-ghost btn-xs" onClick={handleNewSession}>
                     新建
-                  </Button>
+                  </button>
                 </div>
-                <div className='max-h-64 space-y-1 overflow-auto'>
+                <div className="max-h-64 space-y-1 overflow-auto">
                   {sessions.map((session) => (
                     <div
                       key={session.id}
                       className={`flex items-center gap-1 rounded px-1.5 py-1 ${
-                        session.id === activeSessionId ? 'bg-indigo-50' : ''
+                        session.id === activeSessionId ? 'bg-primary/10' : ''
                       }`}
                     >
                       {renamingSessionId === session.id ? (
                         <>
-                          <Input
-                            size='small'
+                          <input
+                            className="input input-bordered input-xs min-w-0 flex-1"
                             autoFocus
                             value={renameValue}
                             onChange={(event) => setRenameValue(event.target.value)}
-                            onPressEnter={commitRenameSession}
-                            className='min-w-0 flex-1'
+                            onKeyDown={(event) => {
+                              if (event.key === 'Enter') void commitRenameSession()
+                            }}
                           />
-                          <Button
-                            size='small'
-                            type='text'
-                            icon={<CheckOutlined />}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            aria-label="保存会话名称"
                             onClick={commitRenameSession}
-                          />
+                          >
+                            <CheckOutlined />
+                          </button>
                         </>
                       ) : (
                         <>
                           <button
-                            type='button'
+                            type="button"
                             className={`min-w-0 flex-1 truncate text-left text-xs ${
                               session.id === activeSessionId
-                                ? 'text-indigo-600'
-                                : 'text-gray-600'
+                                ? 'text-primary'
+                                : 'text-base-content/70'
                             }`}
                             title={session.title}
                             onClick={() => handleSwitchSession(session.id)}
                           >
                             {session.title}
                           </button>
-                          <Button
-                            size='small'
-                            type='text'
-                            icon={<EditOutlined />}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            aria-label="重命名会话"
                             onClick={() => startRenameSession(session)}
-                          />
-                          <Popconfirm
-                            title='删除该会话？'
-                            okText='删除'
-                            cancelText='取消'
-                            onConfirm={() => handleDeleteSession(session.id)}
                           >
-                            <Button
-                              size='small'
-                              type='text'
-                              danger
-                              icon={<DeleteOutlined />}
-                            />
-                          </Popconfirm>
+                            <EditOutlined />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs text-error"
+                            aria-label="删除会话"
+                            onClick={() => {
+                              if (window.confirm('删除该会话？'))
+                                void handleDeleteSession(session.id)
+                            }}
+                          >
+                            <DeleteOutlined />
+                          </button>
                         </>
                       )}
                     </div>
                   ))}
                 </div>
               </div>
-            }
+            )}
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            title="新建会话"
+            aria-label="新建会话"
+            onClick={handleNewSession}
           >
-            <Tooltip title='会话记录'>
-              <Button size='small' type='text' icon={<HistoryOutlined />} />
-            </Tooltip>
-          </Popover>
-          <Tooltip title='新建会话'>
-            <Button size='small' type='text' icon={<PlusOutlined />} onClick={handleNewSession} />
-          </Tooltip>
-          <Tooltip title={settingsExpanded ? '收起服务设置' : '展开服务设置'}>
-            <Button
-              size='small'
-              type='text'
-              icon={<SettingOutlined />}
-              onClick={() => setSettingsExpanded((prev) => !prev)}
-            />
-          </Tooltip>
-          <Tooltip title='关闭面板'>
-            <Button size='small' type='text' icon={<CloseOutlined />} onClick={onClose} />
-          </Tooltip>
+            <PlusOutlined />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            title={settingsExpanded ? '收起服务设置' : '展开服务设置'}
+            aria-label="setting"
+            aria-expanded={settingsExpanded}
+            onClick={() => setSettingsExpanded((prev) => !prev)}
+          >
+            <SettingOutlined />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            title="关闭面板"
+            aria-label="关闭面板"
+            onClick={onClose}
+          >
+            <CloseOutlined />
+          </button>
         </div>
       </div>
 
@@ -1597,125 +1609,138 @@ export const AIWritingPanel = ({
             : 'hidden'
         }
       >
-        <LoreAISettingsPanel task='writing' onSettingsChange={setSettings} />
-        <div className='mt-2 space-y-2 border-t border-base-300 px-1 pt-2'>
-          <div className='grid grid-cols-2 gap-2'>
-            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
-              <span className='shrink-0'>前文</span>
-              <Select
-                size='small'
-                className='min-w-0 flex-1'
+        <LoreAISettingsPanel task="writing" onSettingsChange={setSettings} />
+        <div className="mt-2 space-y-2 border-t border-base-300 px-1 pt-2">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex min-w-0 items-center gap-1 text-[11px] text-base-content/60">
+              <span className="shrink-0">前文</span>
+              <select
+                className="select select-bordered select-xs min-w-0 flex-1"
                 value={context.beforeLength}
-                onChange={(value: number) => updateContext({ beforeLength: value })}
-                options={AI_WRITING_BEFORE_LENGTH_OPTIONS.map((value) => ({
-                  value,
-                  label: String(value)
-                }))}
-              />
+                onChange={(event) => updateContext({ beforeLength: Number(event.target.value) })}
+              >
+                {AI_WRITING_BEFORE_LENGTH_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
-              <span className='shrink-0'>后文</span>
-              <Select
-                size='small'
-                className='min-w-0 flex-1'
+            <label className="flex min-w-0 items-center gap-1 text-[11px] text-base-content/60">
+              <span className="shrink-0">后文</span>
+              <select
+                className="select select-bordered select-xs min-w-0 flex-1"
                 value={context.afterLength}
-                onChange={(value: number) => updateContext({ afterLength: value })}
-                options={AI_WRITING_AFTER_LENGTH_OPTIONS.map((value) => ({
-                  value,
-                  label: value === 0 ? '不带' : String(value)
-                }))}
-              />
+                onChange={(event) => updateContext({ afterLength: Number(event.target.value) })}
+              >
+                {AI_WRITING_AFTER_LENGTH_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value === 0 ? '不带' : String(value)}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
-          <label className='flex items-center gap-1 text-[11px] text-base-content/60'>
-            <span className='shrink-0'>历史</span>
-            <Select
-              size='small'
-              className='min-w-0 flex-1'
+          <label className="flex items-center gap-1 text-[11px] text-base-content/60">
+            <span className="shrink-0">历史</span>
+            <select
+              className="select select-bordered select-xs min-w-0 flex-1"
               value={context.historyLimit}
-              onChange={(value: number) => updateContext({ historyLimit: value })}
-              options={AI_WRITING_HISTORY_OPTIONS.map((value) => ({
-                value,
-                label: value === 0 ? '仅本次' : `${value} 条`
-              }))}
-            />
+              onChange={(event) => updateContext({ historyLimit: Number(event.target.value) })}
+            >
+              {AI_WRITING_HISTORY_OPTIONS.map((value) => (
+                <option key={value} value={value}>
+                  {value === 0 ? '仅本次' : `${value} 条`}
+                </option>
+              ))}
+            </select>
           </label>
-          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+          <div className="flex items-center justify-between text-[11px] text-base-content/60">
             <span>附带章节标题</span>
-            <Switch
-              size='small'
+            <input
+              type="checkbox"
+              className="toggle toggle-xs toggle-primary"
               checked={context.includeChapterTitle}
-              onChange={(checked) => updateContext({ includeChapterTitle: checked })}
+              onChange={(event) => updateContext({ includeChapterTitle: event.target.checked })}
             />
           </div>
-          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
+          <div className="flex items-center justify-between text-[11px] text-base-content/60">
             <span>参考选中文本{selectionForced ? '（当前模式必选）' : ''}</span>
-            <Switch
-              size='small'
+            <input
+              type="checkbox"
+              className="toggle toggle-xs toggle-primary"
               checked={context.includeSelection || selectionForced}
               disabled={selectionForced}
-              onChange={(checked) => updateContext({ includeSelection: checked })}
+              onChange={(event) => updateContext({ includeSelection: event.target.checked })}
             />
           </div>
-          <div className='grid grid-cols-2 gap-2'>
-            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
-              <span className='shrink-0'>温度</span>
-              <Select
-                size='small'
-                className='min-w-0 flex-1'
+          <div className="grid grid-cols-2 gap-2">
+            <label className="flex min-w-0 items-center gap-1 text-[11px] text-base-content/60">
+              <span className="shrink-0">温度</span>
+              <select
+                className="select select-bordered select-xs min-w-0 flex-1"
                 value={generation.temperature}
-                onChange={(value: number) => updateGeneration({ temperature: value })}
-                options={AI_WRITING_TEMPERATURE_OPTIONS.map((value) => ({
-                  value,
-                  label: String(value)
-                }))}
-              />
+                onChange={(event) => updateGeneration({ temperature: Number(event.target.value) })}
+              >
+                {AI_WRITING_TEMPERATURE_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
             </label>
-            <label className='flex min-w-0 items-center gap-1 text-[11px] text-base-content/60'>
-              <span className='shrink-0'>最大输出</span>
-              <Select
-                size='small'
-                className='min-w-0 flex-1'
+            <label className="flex min-w-0 items-center gap-1 text-[11px] text-base-content/60">
+              <span className="shrink-0">最大输出</span>
+              <select
+                className="select select-bordered select-xs min-w-0 flex-1"
                 value={generation.maxTokens}
-                onChange={(value: number) => updateGeneration({ maxTokens: value })}
-                options={AI_WRITING_MAX_TOKENS_OPTIONS.map((value) => ({
-                  value,
-                  label: String(value)
-                }))}
-              />
+                onChange={(event) => updateGeneration({ maxTokens: Number(event.target.value) })}
+              >
+                {AI_WRITING_MAX_TOKENS_OPTIONS.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
             </label>
           </div>
-          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
-            <Tooltip title='允许 AI 读取章节、搜索前文与设定库；写入正文前先请求确认'>
-              <span>Agent 工具</span>
-            </Tooltip>
-            <Switch
-              size='small'
+          <div className="flex items-center justify-between text-[11px] text-base-content/60">
+            <span title="允许 AI 读取章节、搜索前文与设定库；写入正文前先请求确认">Agent 工具</span>
+            <input
+              type="checkbox"
+              className="toggle toggle-xs toggle-primary"
               checked={generation.agentMode}
-              onChange={(checked) => updateGeneration({ agentMode: checked })}
+              onChange={(event) => updateGeneration({ agentMode: event.target.checked })}
             />
           </div>
-          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
-            <Tooltip title='把当前章节对应关系图作为写作参考'>
-              <span>使用关系图</span>
-            </Tooltip>
-            <Switch size='small' checked={useRelations} onChange={updateUseRelations} />
+          <div className="flex items-center justify-between text-[11px] text-base-content/60">
+            <span title="把当前章节对应关系图作为写作参考">使用关系图</span>
+            <input
+              type="checkbox"
+              className="toggle toggle-xs toggle-primary"
+              checked={useRelations}
+              onChange={(event) => updateUseRelations(event.target.checked)}
+            />
           </div>
-          <div className='flex items-center justify-between text-[11px] text-base-content/60'>
-            <Tooltip title={hasOutline ? '使用全书与当前卷大纲' : '尚未填写可用大纲'}>
-              <span className={hasOutline ? '' : 'text-base-content/30'}>使用大纲</span>
-            </Tooltip>
-            <Switch
-              size='small'
+          <div className="flex items-center justify-between text-[11px] text-base-content/60">
+            <span
+              title={hasOutline ? '使用全书与当前卷大纲' : '尚未填写可用大纲'}
+              className={hasOutline ? '' : 'text-base-content/30'}
+            >
+              使用大纲
+            </span>
+            <input
+              type="checkbox"
+              className="toggle toggle-xs toggle-primary"
               checked={hasOutline && useOutline}
               disabled={!hasOutline}
-              onChange={updateUseOutline}
+              onChange={(event) => updateUseOutline(event.target.checked)}
             />
           </div>
-          <div className='flex justify-end'>
-            <Button size='small' type='text' onClick={resetContext}>
+          <div className="flex justify-end">
+            <button type="button" className="btn btn-ghost btn-xs" onClick={resetContext}>
               恢复默认上下文
-            </Button>
+            </button>
           </div>
         </div>
       </div>
@@ -1733,102 +1758,104 @@ export const AIWritingPanel = ({
       {/* 消息列表 */}
       <div
         ref={scrollRef}
-        className='flex-1 overflow-auto px-3 py-4'
+        className="flex-1 overflow-auto px-3 py-4"
         onScroll={(event) => {
           const el = event.currentTarget
           stickToBottomRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
         }}
       >
         {messages.length === 0 ? (
-          <div className='flex h-full flex-col items-center justify-center gap-2 px-6 text-center'>
-            <div className='flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary'>
-              <EditOutlined className='text-lg' />
+          <div className="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <EditOutlined className="text-lg" />
             </div>
-            <div className='text-sm font-medium text-base-content/70'>开始一段写作构思</div>
-            <div className='text-xs text-base-content/45'>输入要求或留空发送以续写当前正文</div>
+            <div className="text-sm font-medium text-base-content/70">开始一段写作构思</div>
+            <div className="text-xs text-base-content/45">输入要求或留空发送以续写当前正文</div>
           </div>
         ) : (
-          <div className='space-y-3'>
+          <div className="space-y-3">
             {messages.map((item) =>
               item.role === 'user' ? (
-                <div key={item.id} className='group flex flex-col items-end gap-1'>
+                <div key={item.id} className="group flex flex-col items-end gap-1">
                   {editingMessageId === item.id ? (
-                    <div className='w-full space-y-1'>
-                      <Input.TextArea
-                        autoSize={{ minRows: 2, maxRows: 6 }}
+                    <div className="w-full space-y-1">
+                      <textarea
+                        className="textarea textarea-bordered w-full"
+                        rows={4}
                         value={editingText}
                         onChange={(event) => setEditingText(event.target.value)}
                       />
-                      <div className='flex justify-end gap-1'>
-                        <Button size='small' onClick={cancelEditUserMessage}>
+                      <div className="flex justify-end gap-1">
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={cancelEditUserMessage}
+                        >
                           取消
-                        </Button>
-                        <Button size='small' type='primary' onClick={submitEditUserMessage}>
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          onClick={submitEditUserMessage}
+                        >
                           保存并重发
-                        </Button>
+                        </button>
                       </div>
                     </div>
                   ) : (
                     <>
-                      <div className='flex max-w-[85%] flex-col items-end gap-1'>
+                      <div className="flex max-w-[85%] flex-col items-end gap-1">
                         {/* 引用标签：只展示来源，不重复展示资料正文 */}
                         {item.references && item.references.length > 0 && (
-                          <div className='flex flex-wrap justify-end gap-1'>
+                          <div className="flex flex-wrap justify-end gap-1">
                             {item.references.map((reference) => (
-                              <Tag
-                                key={reference.id}
-                                className='m-0 text-[10px]'
-                                color='geekblue'
-                                bordered={false}
-                              >
+                              <span key={reference.id} className="badge badge-info badge-sm">
                                 {reference.label}
-                              </Tag>
+                              </span>
                             ))}
                           </div>
                         )}
-                        <div className='whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm text-primary-content'>
+                        <div className="whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-primary px-3 py-2 text-sm text-primary-content">
                           {item.content}
                         </div>
                       </div>
                       {!streaming && (
-                        <div className='flex items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100'>
-                          <Tooltip title='编辑并重发'>
-                            <Button
-                              size='small'
-                              type='text'
-                              icon={<EditOutlined />}
-                              onClick={() => startEditUserMessage(item)}
-                            />
-                          </Tooltip>
-                          <Tooltip title='删除该消息及回复'>
-                            <Button
-                              size='small'
-                              type='text'
-                              danger
-                              icon={<DeleteOutlined />}
-                              onClick={() => handleDeleteMessage(item.id)}
-                            />
-                          </Tooltip>
+                        <div className="flex items-center gap-0.5 opacity-60 transition-opacity group-hover:opacity-100">
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            title="编辑并重发"
+                            aria-label="编辑并重发"
+                            onClick={() => startEditUserMessage(item)}
+                          >
+                            <EditOutlined />
+                          </button>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs text-error"
+                            title="删除该消息及回复"
+                            aria-label="删除该消息及回复"
+                            onClick={() => handleDeleteMessage(item.id)}
+                          >
+                            <DeleteOutlined />
+                          </button>
                         </div>
                       )}
                     </>
                   )}
                 </div>
               ) : (
-                <div key={item.id} className='space-y-1'>
+                <div key={item.id} className="space-y-1">
                   {/* 回退等非致命提示 */}
                   {item.notices?.map((notice, index) => (
-                    <div
-                      key={`${item.id}_notice_${index}`}
-                      className='text-[11px] text-amber-500'
-                    >
+                    <div key={`${item.id}_notice_${index}`} className="text-[11px] text-amber-500">
                       {notice}
                     </div>
                   ))}
 
                   {/* Agent 工具步骤卡片 */}
                   {item.steps && item.steps.length > 0 && (
-                    <div className='space-y-1'>
+                    <div className="space-y-1">
                       {item.steps.map((step) => (
                         <AIWritingToolStep
                           key={step.id}
@@ -1841,24 +1868,24 @@ export const AIWritingPanel = ({
                     </div>
                   )}
 
-                  <div className='whitespace-pre-wrap break-words rounded-2xl rounded-bl-md border border-base-300 bg-base-200/50 px-3 py-2.5 text-sm leading-6 text-base-content'>
+                  <div className="whitespace-pre-wrap break-words rounded-2xl rounded-bl-md border border-base-300 bg-base-200/50 px-3 py-2.5 text-sm leading-6 text-base-content">
                     {item.content}
                     {item.status === 'streaming' && (
-                      <span className='ml-0.5 inline-block animate-pulse text-indigo-500'>▍</span>
+                      <span className="ml-0.5 inline-block animate-pulse text-indigo-500">▍</span>
                     )}
                     {item.status === 'streaming' && !item.content && (
-                      <span className='text-xs text-gray-400'>正在生成…</span>
+                      <span className="text-xs text-base-content/50">正在生成…</span>
                     )}
                   </div>
 
                   {item.status === 'error' && (
-                    <div className='text-xs text-red-500'>{item.error || '生成失败'}</div>
+                    <div className="text-xs text-red-500">{item.error || '生成失败'}</div>
                   )}
                   {item.status === 'stopped' && (
-                    <div className='text-xs text-gray-400'>已停止生成</div>
+                    <div className="text-xs text-base-content/50">已停止生成</div>
                   )}
                   {item.status !== 'streaming' && (item.elapsedMs || item.tokens) && (
-                    <div className='text-[11px] text-gray-400'>
+                    <div className="text-[11px] text-base-content/50">
                       {item.elapsedMs ? `${(item.elapsedMs / 1000).toFixed(1)} 秒` : ''}
                       {item.elapsedMs && item.tokens ? ' · ' : ''}
                       {item.tokens ? `≈ ${item.tokens} tokens` : ''}
@@ -1866,51 +1893,52 @@ export const AIWritingPanel = ({
                   )}
 
                   {item.content.trim() && item.status !== 'streaming' && (
-                    <div className='flex flex-wrap items-center gap-1'>
-                      <Button
-                        size='small'
-                        type='text'
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
                         onClick={() => handleApply(item, 'insert')}
                       >
                         插入
-                      </Button>
+                      </button>
                       {item.hasSelection && (
-                        <Button
-                          size='small'
-                          type='text'
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
                           onClick={() => handleApply(item, 'replace')}
                         >
                           替换选区
-                        </Button>
+                        </button>
                       )}
-                      <Tooltip title='复制'>
-                        <Button
-                          size='small'
-                          type='text'
-                          icon={<CopyOutlined />}
-                          onClick={() => handleCopy(item.content)}
-                        />
-                      </Tooltip>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        title="复制"
+                        aria-label="复制"
+                        onClick={() => handleCopy(item.content)}
+                      >
+                        <CopyOutlined />
+                      </button>
                       {!streaming && (
-                        <Button
-                          size='small'
-                          type='text'
-                          icon={<ReloadOutlined />}
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs"
                           onClick={() => handleRegenerate(item.id)}
                         >
+                          <ReloadOutlined />
                           重新生成
-                        </Button>
+                        </button>
                       )}
                       {!streaming && (
-                        <Tooltip title='删除该回复'>
-                          <Button
-                            size='small'
-                            type='text'
-                            danger
-                            icon={<DeleteOutlined />}
-                            onClick={() => handleDeleteMessage(item.id)}
-                          />
-                        </Tooltip>
+                        <button
+                          type="button"
+                          className="btn btn-ghost btn-xs text-error"
+                          title="删除该回复"
+                          aria-label="删除该回复"
+                          onClick={() => handleDeleteMessage(item.id)}
+                        >
+                          <DeleteOutlined />
+                        </button>
                       )}
                     </div>
                   )}
@@ -1934,38 +1962,38 @@ export const AIWritingPanel = ({
         onFocus={refreshSelectionLength}
         references={
           references.length > 0 || mentionCandidates.length > 0 ? (
-            <div className='mb-1.5 space-y-1'>
+            <div className="mb-1.5 space-y-1">
               {/* @ 设定建议：点击补全并附加引用 */}
               {mentionCandidates.length > 0 && (
-                <div className='flex flex-wrap items-center gap-1 rounded-md border border-indigo-100 bg-indigo-50/60 px-1 py-1'>
-                  <span className='shrink-0 text-[11px] text-indigo-400'>@ 设定</span>
+                <div className="flex flex-wrap items-center gap-1 rounded-md border border-indigo-100 bg-indigo-50/60 px-1 py-1">
+                  <span className="shrink-0 text-[11px] text-indigo-400">@ 设定</span>
                   {mentionCandidates.map((entity) => (
-                    <Tag
+                    <button
                       key={entity.id}
-                      color='geekblue'
-                      className='m-0 cursor-pointer text-[11px]'
+                      type="button"
+                      className="badge badge-info badge-sm cursor-pointer"
                       onClick={() => handleSelectMention(entity)}
                     >
                       {entity.name}
-                    </Tag>
+                    </button>
                   ))}
                 </div>
               )}
               {/* 已附加的引用 */}
               {references.length > 0 && (
-                <div className='flex flex-wrap gap-1'>
+                <div className="flex flex-wrap gap-1">
                   {references.map((reference) => (
-                    <Tag
-                      key={reference.id}
-                      closable
-                      className='m-0 text-[11px]'
-                      onClose={(event) => {
-                        event.preventDefault()
-                        removeReference(reference.id)
-                      }}
-                    >
+                    <span key={reference.id} className="badge badge-outline badge-sm gap-1">
                       {reference.label}
-                    </Tag>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`移除引用${reference.label}`}
+                        onClick={() => removeReference(reference.id)}
+                      >
+                        ×
+                      </button>
+                    </span>
                   ))}
                 </div>
               )}
@@ -1973,106 +2001,121 @@ export const AIWritingPanel = ({
           ) : undefined
         }
       >
-        <div className='space-y-1.5'>
+        <div className="space-y-1.5">
           {/* 快捷指令：内置指令 + 自定义指令，可横向滚动 */}
-          <div className='flex items-center gap-1 overflow-x-auto pb-0.5'>
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
             {BUILTIN_COMMANDS.map((command) => (
-              <Button
+              <button
                 key={command.id}
-                size='small'
-                type='text'
-                className='shrink-0 px-1 text-[11px] text-gray-500'
+                type="button"
+                className="btn btn-ghost btn-xs shrink-0 text-[11px] text-base-content/60"
                 onClick={() => applyQuickCommand(command)}
               >
                 {command.label}
-              </Button>
+              </button>
             ))}
             {customCommands.map((command) => (
-              <Tag
-                key={command.id}
-                closable
-                className='shrink-0 cursor-pointer text-[11px]'
-                onClick={() => applyQuickCommand(command)}
-                onClose={(event) => {
-                  event.stopPropagation()
-                  handleDeleteCustomCommand(command.id)
+              <span key={command.id} className="badge badge-outline badge-sm shrink-0 gap-1">
+                <button
+                  type="button"
+                  className="cursor-pointer"
+                  onClick={() => applyQuickCommand(command)}
+                >
+                  {command.label}
+                </button>
+                <button
+                  type="button"
+                  aria-label={`删除快捷指令${command.label}`}
+                  onClick={() => handleDeleteCustomCommand(command.id)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <div className="relative">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs shrink-0"
+                title="把当前输入保存为快捷指令"
+                aria-label="保存为快捷指令"
+                onClick={() => {
+                  setCommandPopoverOpen((open) => !open)
+                  if (!commandPopoverOpen) {
+                    setCommandLabel('')
+                    setCommandPrompt(input.trim())
+                  }
                 }}
               >
-                {command.label}
-              </Tag>
-            ))}
-            <Popover
-              trigger='click'
-              open={commandPopoverOpen}
-              onOpenChange={(open) => {
-                setCommandPopoverOpen(open)
-                if (open) {
-                  setCommandLabel('')
-                  setCommandPrompt(input.trim())
-                }
-              }}
-              content={
-                <div className='w-56 space-y-2'>
-                  <Input
-                    size='small'
-                    placeholder='指令名称'
+                <PlusOutlined />
+              </button>
+              {commandPopoverOpen && (
+                <div className="absolute bottom-full left-0 z-50 mb-2 w-56 space-y-2 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+                  <input
+                    className="input input-bordered input-sm w-full"
+                    placeholder="指令名称"
                     value={commandLabel}
                     onChange={(event) => setCommandLabel(event.target.value)}
                   />
-                  <Input.TextArea
-                    autoSize={{ minRows: 2, maxRows: 4 }}
-                    placeholder='提示词内容'
+                  <textarea
+                    className="textarea textarea-bordered textarea-sm w-full"
+                    rows={3}
+                    placeholder="提示词内容"
                     value={commandPrompt}
                     onChange={(event) => setCommandPrompt(event.target.value)}
                   />
-                  <div className='flex justify-end'>
-                    <Button size='small' type='primary' onClick={handleSaveCustomCommand}>
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={handleSaveCustomCommand}
+                    >
                       保存
-                    </Button>
+                    </button>
                   </div>
                 </div>
-              }
-            >
-              <Button
-                size='small'
-                type='text'
-                className='shrink-0 px-1 text-[11px]'
-                icon={<PlusOutlined />}
-                title='把当前输入保存为快捷指令'
-              />
-            </Popover>
+              )}
+            </div>
 
             {/* 引用当前选中正文 */}
-            <Tooltip title='引用正文中选中的内容'>
-              <Button
-                size='small'
-                type='text'
-                className='shrink-0 px-1 text-[11px]'
-                icon={<SelectOutlined />}
-                onClick={handleReferenceSelection}
-              />
-            </Tooltip>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs shrink-0"
+              title="引用正文中选中的内容"
+              aria-label="引用正文中选中的内容"
+              onClick={handleReferenceSelection}
+            >
+              <SelectOutlined />
+            </button>
 
             {/* 引用整章正文 */}
-            <Popover
-              trigger='click'
-              open={chapterPopoverOpen}
-              onOpenChange={setChapterPopoverOpen}
-              content={
-                <div className='max-h-64 w-56 overflow-y-auto'>
+            <div className="relative">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs shrink-0"
+                title="引用整章正文"
+                aria-label="引用整章正文"
+                aria-expanded={chapterPopoverOpen}
+                onClick={() => setChapterPopoverOpen((open) => !open)}
+              >
+                <FileTextOutlined />
+              </button>
+              {chapterPopoverOpen && (
+                <div className="absolute bottom-full right-0 z-50 mb-2 max-h-64 w-56 overflow-y-auto rounded-box border border-base-300 bg-base-100 p-2 shadow-xl">
                   {chapterVolumes.every((volume) => volume.chapters.length === 0) ? (
-                    <div className='px-1 py-2 text-[11px] text-gray-400'>还没有可引用的章节</div>
+                    <div className="px-1 py-2 text-[11px] text-base-content/50">
+                      还没有可引用的章节
+                    </div>
                   ) : (
                     chapterVolumes.map((volume) => (
-                      <div key={volume.id} className='mb-1'>
-                        <div className='px-1 py-0.5 text-[11px] text-gray-400'>
+                      <div key={volume.id} className="mb-1">
+                        <div className="px-1 py-0.5 text-[11px] text-base-content/50">
                           {volume.title}
                         </div>
                         {volume.chapters.map((chapter) => (
                           <button
                             key={chapter.id}
-                            type='button'
-                            className='block w-full truncate rounded px-1 py-1 text-left text-[12px] text-gray-600 hover:bg-indigo-50'
+                            type="button"
+                            className="block w-full truncate rounded px-1 py-1 text-left text-[12px] text-base-content/70 hover:bg-base-200"
                             onClick={() => void handleReferenceChapter(chapter)}
                           >
                             {chapter.title}
@@ -2082,136 +2125,133 @@ export const AIWritingPanel = ({
                     ))
                   )}
                 </div>
-              }
-            >
-              <Tooltip title='引用整章正文'>
-                <Button
-                  size='small'
-                  type='text'
-                  className='shrink-0 px-1 text-[11px]'
-                  icon={<FileTextOutlined />}
-                />
-              </Tooltip>
-            </Popover>
+              )}
+            </div>
           </div>
 
           {/* 模式与服务：常驻控制保持精简，高级设置折叠到标题栏 */}
-          <div className='flex items-center gap-1.5'>
-            <Select
-              size='small'
-              className='w-[92px] shrink-0'
+          <div className="flex items-center gap-1.5">
+            <select
+              className="select select-bordered select-xs w-[92px] shrink-0"
               value={mode}
-              onChange={(value: AIWritingMode) => setMode(value)}
-              options={(Object.keys(AI_WRITING_MODE_LABELS) as AIWritingMode[]).map((item) => ({
-                value: item,
-                label: AI_WRITING_MODE_LABELS[item]
-              }))}
-            />
-            <Popover
-              trigger='click'
-              placement='top'
-              open={servicePopoverOpen}
-              onOpenChange={setServicePopoverOpen}
-              content={
-                <div className='w-64 space-y-2'>
-                  <div className='space-y-1'>
-                    <div className='text-[11px] text-base-content/50'>供应商</div>
-                    <Select
-                      size='small'
-                      className='w-full'
-                      value={activeProfile?.id}
-                      placeholder='选择 AI 供应商'
-                      disabled={!settings || settings.profiles.length === 0}
-                      onChange={handleProfileSelect}
-                      options={(settings?.profiles ?? []).map((profile) => ({
-                        value: profile.id,
-                        label: profile.name
-                      }))}
-                    />
-                  </div>
-                  <div className='space-y-1'>
-                    <div className='text-[11px] text-base-content/50'>模型</div>
-                    <Select
-                      size='small'
-                      className='w-full'
-                      value={activeModel || undefined}
-                      placeholder='选择模型'
-                      showSearch
-                      disabled={!activeProfile}
-                      onChange={handleModelSelect}
-                      options={modelOptions.map((model) => ({ value: model, label: model }))}
-                    />
-                  </div>
-                </div>
-              }
+              onChange={(event) => setMode(event.target.value as AIWritingMode)}
             >
+              {(Object.keys(AI_WRITING_MODE_LABELS) as AIWritingMode[]).map((item) => (
+                <option key={item} value={item}>
+                  {AI_WRITING_MODE_LABELS[item]}
+                </option>
+              ))}
+            </select>
+            <div className="relative min-w-0 flex-1">
               <button
-                type='button'
-                className='min-w-0 flex-1 truncate text-left text-[11px] text-base-content/45'
+                type="button"
+                className="min-w-0 w-full truncate text-left text-[11px] text-base-content/45"
+                aria-expanded={servicePopoverOpen}
+                onClick={() => setServicePopoverOpen((open) => !open)}
               >
                 {activeProfile
                   ? `${activeProfile.name} · ${activeModel || '未选择模型'}`
                   : '未配置 AI 服务'}
               </button>
-            </Popover>
-            <Tooltip title='管理 AI 服务、密钥与模型'>
-              <Button
-                size='small'
-                type='text'
-                className='shrink-0 px-1'
-                icon={<SettingOutlined />}
-                disabled={!settings}
-                onClick={() => setProfilesOpen(true)}
-              />
-            </Tooltip>
+              {servicePopoverOpen && (
+                <div className="absolute bottom-full left-0 z-50 mb-2 w-64 space-y-2 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-base-content/50">供应商</div>
+                    <select
+                      className="select select-bordered select-sm w-full"
+                      value={activeProfile?.id ?? ''}
+                      disabled={!settings || settings.profiles.length === 0}
+                      onChange={(event) => handleProfileSelect(event.target.value)}
+                    >
+                      <option value="" disabled>
+                        选择 AI 供应商
+                      </option>
+                      {(settings?.profiles ?? []).map((profile) => (
+                        <option key={profile.id} value={profile.id}>
+                          {profile.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1">
+                    <div className="text-[11px] text-base-content/50">模型</div>
+                    <select
+                      className="select select-bordered select-sm w-full"
+                      value={activeModel}
+                      disabled={!activeProfile}
+                      onChange={(event) => handleModelSelect(event.target.value)}
+                    >
+                      <option value="" disabled>
+                        选择模型
+                      </option>
+                      {modelOptions.map((model) => (
+                        <option key={model} value={model}>
+                          {model}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-ghost btn-xs shrink-0"
+              title="管理 AI 服务、密钥与模型"
+              aria-label="管理 AI 服务、密钥与模型"
+              disabled={!settings}
+              onClick={() => setProfilesOpen(true)}
+            >
+              <SettingOutlined />
+            </button>
           </div>
           {/* 尚未配置服务时给出明确入口，避免找不到设置位置 */}
           {settings && settings.profiles.length === 0 && (
-            <div className='text-[11px] text-amber-500'>
+            <div className="text-[11px] text-amber-500">
               还没有 AI 服务，点击右侧设置按钮添加供应商与模型
             </div>
           )}
           {/* 长期写作偏好：每次请求自动携带 */}
-          <div className='flex items-center justify-between gap-2 text-[11px] text-base-content/60'>
-            <Tooltip title={memory || '未设置长期写作偏好'}>
-              <span className='min-w-0 truncate'>
-                写作偏好{memory ? `：${memory.replace(/\s+/g, ' ').slice(0, 12)}…` : '（未设置）'}
-              </span>
-            </Tooltip>
-            <Popover
-              trigger='click'
-              open={memoryOpen}
-              onOpenChange={(open) => {
-                setMemoryOpen(open)
-                if (open) setMemoryText(memory)
-              }}
-              content={
-                <div className='w-64 space-y-2'>
-                  <div className='text-[11px] text-gray-400'>
+          <div className="flex items-center justify-between gap-2 text-[11px] text-base-content/60">
+            <span className="min-w-0 truncate" title={memory || '未设置长期写作偏好'}>
+              写作偏好{memory ? `：${memory.replace(/\s+/g, ' ').slice(0, 12)}…` : '（未设置）'}
+            </span>
+            <div className="relative">
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs shrink-0"
+                aria-expanded={memoryOpen}
+                onClick={() => {
+                  setMemoryOpen((open) => !open)
+                  if (!memoryOpen) setMemoryText(memory)
+                }}
+              >
+                编辑
+              </button>
+              {memoryOpen && (
+                <div className="absolute bottom-full right-0 z-50 mb-2 w-64 space-y-2 rounded-box border border-base-300 bg-base-100 p-3 shadow-xl">
+                  <div className="text-[11px] text-base-content/50">
                     长期偏好会随每次写作请求发送，例如文风、视角与用词习惯。
                   </div>
-                  <Input.TextArea
-                    autoSize={{ minRows: 3, maxRows: 6 }}
+                  <textarea
+                    className="textarea textarea-bordered textarea-sm w-full"
+                    rows={4}
                     maxLength={AI_WRITING_MAX_MEMORY_LENGTH}
-                    placeholder='例如：第三人称、克制描写、少用成语'
+                    placeholder="例如：第三人称、克制描写、少用成语"
                     value={memoryText}
                     onChange={(event) => setMemoryText(event.target.value)}
                   />
-                  <div className='flex justify-between'>
-                    <Button size='small' onClick={clearMemory}>
+                  <div className="flex justify-between">
+                    <button type="button" className="btn btn-sm" onClick={clearMemory}>
                       清空
-                    </Button>
-                    <Button size='small' type='primary' onClick={saveMemory}>
+                    </button>
+                    <button type="button" className="btn btn-primary btn-sm" onClick={saveMemory}>
                       保存
-                    </Button>
+                    </button>
                   </div>
                 </div>
-              }
-            >
-              <Button size='small' type='text' className='shrink-0 px-1 text-[11px]'>
-                编辑
-              </Button>
-            </Popover>
+              )}
+            </div>
           </div>
         </div>
       </AIWritingComposer>

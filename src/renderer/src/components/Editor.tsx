@@ -4,8 +4,6 @@ import 'vditor/dist/index.css'
 import { getTheme, subscribeTheme } from '../theme'
 
 import CryptoJs from 'crypto-js'
-import { Spin } from 'antd'
-import { LoadingOutlined } from '@ant-design/icons'
 import { useCore } from '../providers/CoreProvider'
 
 export interface EditorProps {
@@ -156,7 +154,7 @@ export const Editor = (props: EditorProps): JSX.Element => {
     <div className={'h-full w-full'}>
       {loading ? (
         <div className={'h-full w-full flex justify-center items-center bg-base-200'}>
-          <Spin indicator={<LoadingOutlined spin />} size="large" />
+          <span className="loading loading-spinner loading-lg" role="status" aria-label="正在加载编辑器" />
         </div>
       ) : (
         void 0

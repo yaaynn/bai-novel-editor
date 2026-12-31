@@ -1,12 +1,13 @@
 import { useSyncExternalStore, type JSX } from 'react'
-import { MoonOutlined, SunOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiWeatherNight, mdiWhiteBalanceSunny } from '@mdi/js'
 import { getTheme, subscribeTheme, toggleTheme } from '../theme'
 
 interface ThemeToggleProps {
   className?: string
 }
 
-/** 明暗主题切换按钮：DaisyUI btn 样式 + antd 图标 */
+/** 明暗主题切换按钮 */
 export const ThemeToggle = ({ className = '' }: ThemeToggleProps): JSX.Element => {
   const theme = useSyncExternalStore(subscribeTheme, getTheme, getTheme)
   const isDark = theme === 'dark'
@@ -19,7 +20,7 @@ export const ThemeToggle = ({ className = '' }: ThemeToggleProps): JSX.Element =
       aria-label={isDark ? '切换到浅色主题' : '切换到深色主题'}
       onClick={toggleTheme}
     >
-      {isDark ? <SunOutlined /> : <MoonOutlined />}
+      <Icon path={isDark ? mdiWhiteBalanceSunny : mdiWeatherNight} size={0.7} aria-hidden />
     </button>
   )
 }

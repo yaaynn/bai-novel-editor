@@ -1,18 +1,5 @@
 import { JSX, useEffect, useMemo, useState } from 'react'
-import {
-  Button,
-  Card,
-  Col,
-  Input,
-  List,
-  Popconfirm,
-  Radio,
-  Row,
-  Select,
-  Space,
-  Tag,
-  message
-} from 'antd'
+import { message } from '../../components/notifications'
 import {
   CopyOutlined,
   DeleteOutlined,
@@ -23,7 +10,7 @@ import {
   SendOutlined,
   StarFilled,
   SyncOutlined
-} from '@ant-design/icons'
+} from '../../components/icons'
 import { insertIntoActiveEditor } from '../../editor/active-editor'
 import { LocalStorageKeys } from '../../utils/LocalStorageKeys'
 import { useToolAIWriting } from '../useToolAIWriting'
@@ -190,7 +177,9 @@ export const CreateNameTools = (): JSX.Element => {
   /** 候选姓氏：按筛选过滤；2 字姓名排除复姓 */
   const filteredSurnames = useMemo(() => {
     const keyword = surnameFilter.trim()
-    let surnames = keyword ? chineseSurname.filter((surname) => surname.includes(keyword)) : chineseSurname
+    let surnames = keyword
+      ? chineseSurname.filter((surname) => surname.includes(keyword))
+      : chineseSurname
     if (nameCount === 2) surnames = surnames.filter((surname) => surname.length === 1)
     return surnames
   }, [surnameFilter, nameCount])
@@ -417,358 +406,399 @@ export const CreateNameTools = (): JSX.Element => {
   const getGenderTag = (value: GenderType): JSX.Element => {
     switch (value) {
       case 'male':
-        return <Tag color='blue'>男</Tag>
+        return <span className="badge badge-info badge-sm">男</span>
       case 'female':
-        return <Tag color='pink'>女</Tag>
+        return <span className="badge badge-secondary badge-sm">女</span>
       default:
-        return <Tag color='green'>通用</Tag>
+        return <span className="badge badge-success badge-sm">通用</span>
     }
   }
 
   return (
-    <div className='h-full flex gap-4 p-4 overflow-hidden'>
+    <div className="h-full flex gap-4 p-4 overflow-hidden">
       {/* 左侧主操作区：生成、批量结果、历史与说明 */}
-      <div className='flex-1 min-w-0 space-y-4 overflow-auto pr-1'>
-        <Card title='起名生成器' size='small'>
-          {/* 筛选条件 */}
-          <Space direction='vertical' className='w-full mb-3'>
-            <div>
-              <span className='text-gray-600 mr-2'>性别:</span>
-              <Radio.Group value={gender} onChange={(e) => setGender(e.target.value)}>
-                <Radio.Button value='common'>通用</Radio.Button>
-                <Radio.Button value='male'>男</Radio.Button>
-                <Radio.Button value='female'>女</Radio.Button>
-              </Radio.Group>
-            </div>
-            <div>
-              <span className='text-gray-600 mr-2'>名字字数:</span>
-              <Radio.Group
-                value={nameCount}
-                onChange={(e) => setNameCount(e.target.value as NameCount)}
-              >
-                <Radio.Button value={2}>2字</Radio.Button>
-                <Radio.Button value={3}>3字</Radio.Button>
-                <Radio.Button value={4}>4字</Radio.Button>
-              </Radio.Group>
-            </div>
-            <Row gutter={8} className='w-full'>
-              <Col span={12}>
-                <Input
-                  placeholder='姓氏筛选（如：张）'
+      <div className="flex-1 min-w-0 space-y-4 overflow-auto pr-1">
+        <section className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <h2 className="card-title text-base">起名生成器</h2>
+            {/* 筛选条件 */}
+            <div className="space-y-3 w-full mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-base-content/70">性别:</span>
+                {(
+                  [
+                    ['common', '通用'],
+                    ['male', '男'],
+                    ['female', '女']
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`btn btn-sm ${gender === value ? 'btn-primary' : 'btn-ghost'}`}
+                    aria-pressed={gender === value}
+                    onClick={() => setGender(value)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-sm text-base-content/70">名字字数:</span>
+                {([2, 3, 4] as const).map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={`btn btn-sm ${nameCount === value ? 'btn-primary' : 'btn-ghost'}`}
+                    aria-pressed={nameCount === value}
+                    onClick={() => setNameCount(value)}
+                  >
+                    {value}字
+                  </button>
+                ))}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <input
+                  className="input input-bordered input-sm w-full"
+                  placeholder="姓氏筛选（如：张）"
                   value={surnameFilter}
                   onChange={(e) => setSurnameFilter(e.target.value)}
-                  allowClear
                 />
-              </Col>
-              <Col span={12}>
-                <Input
-                  placeholder='名字前缀（如：欣）'
+                <input
+                  className="input input-bordered input-sm w-full"
+                  placeholder="名字前缀（如：欣）"
                   value={prefixFilter}
                   onChange={(e) => setPrefixFilter(e.target.value)}
-                  allowClear
                 />
-              </Col>
-            </Row>
-          </Space>
-
-          {/* 当前生成的名字 */}
-          <div className='text-center py-5 bg-gray-50 rounded-lg mb-3'>
-            {currentName ? (
-              <div>
-                <div className='text-4xl font-bold text-gray-800 mb-2'>{currentName.name}</div>
-                <div className='flex justify-center gap-2'>
-                  {getGenderTag(currentName.gender)}
-                  <Tag color='gold'>{currentName.name.length}字</Tag>
-                </div>
               </div>
-            ) : (
-              <div className='text-gray-400 text-lg'>点击下方按钮生成名字</div>
-            )}
-          </div>
+            </div>
 
-          {/* 当前名字操作 */}
-          <Space className='w-full justify-center' wrap>
-            <Button type='primary' icon={<SyncOutlined />} onClick={handleGenerateOne}>
-              生成
-            </Button>
-            <Button
-              icon={<CopyOutlined />}
-              onClick={() => currentName && copyToClipboard(currentName.name)}
-              disabled={!currentName}
-            >
-              复制
-            </Button>
-            <Button
-              icon={<SendOutlined />}
-              onClick={() => currentName && sendToEditor(currentName.name)}
-              disabled={!currentName}
-            >
-              发送
-            </Button>
-            <Button
-              type={savedNames.some((item) => item.name === currentName?.name) ? 'primary' : 'default'}
-              danger={savedNames.some((item) => item.name === currentName?.name)}
-              icon={
-                savedNames.some((item) => item.name === currentName?.name) ? (
+            {/* 当前生成的名字 */}
+            <div className="text-center py-5 bg-base-200 rounded-lg mb-3">
+              {currentName ? (
+                <div>
+                  <div className="text-4xl font-bold text-base-content mb-2">
+                    {currentName.name}
+                  </div>
+                  <div className="flex justify-center gap-2">
+                    {getGenderTag(currentName.gender)}
+                    <span className="badge badge-warning badge-sm">
+                      {currentName.name.length}字
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="text-base-content/50 text-lg">点击下方按钮生成名字</div>
+              )}
+            </div>
+
+            {/* 当前名字操作 */}
+            <div className="flex flex-wrap w-full justify-center gap-2">
+              <button type="button" className="btn btn-primary btn-sm" onClick={handleGenerateOne}>
+                <SyncOutlined />
+                生成
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => currentName && copyToClipboard(currentName.name)}
+                disabled={!currentName}
+              >
+                <CopyOutlined />
+                复制
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => currentName && sendToEditor(currentName.name)}
+                disabled={!currentName}
+              >
+                <SendOutlined />
+                发送
+              </button>
+              <button
+                type="button"
+                className={`btn btn-sm ${savedNames.some((item) => item.name === currentName?.name) ? 'btn-error' : ''}`}
+                onClick={() => currentName && toggleSaveName(currentName.name)}
+                disabled={!currentName}
+              >
+                {savedNames.some((item) => item.name === currentName?.name) ? (
                   <HeartFilled />
                 ) : (
                   <HeartOutlined />
-                )
-              }
-              onClick={() => currentName && toggleSaveName(currentName.name)}
-              disabled={!currentName}
-            >
-              {savedNames.some((item) => item.name === currentName?.name) ? '已收藏' : '收藏'}
-            </Button>
-          </Space>
-
-          {/* 批量生成与 AI 起名 */}
-          <div className='mt-4 pt-4 border-t border-gray-200'>
-            <div className='flex items-center gap-2 flex-wrap'>
-              <span className='text-gray-600'>批量生成:</span>
-              <Button size='small' onClick={() => handleGenerateBatch(5)}>
-                5个
-              </Button>
-              <Button size='small' onClick={() => handleGenerateBatch(10)}>
-                10个
-              </Button>
-              <Button size='small' onClick={() => handleGenerateBatch(20)}>
-                20个
-              </Button>
-              <Button
-                size='small'
-                icon={<RobotOutlined />}
-                type={aiOpen ? 'primary' : 'default'}
-                onClick={() => setAiOpen((value) => !value)}
-              >
-                AI 起名
-              </Button>
+                )}
+                {savedNames.some((item) => item.name === currentName?.name) ? '已收藏' : '收藏'}
+              </button>
             </div>
 
-            {/* AI 起名面板：风格、数量、生成与流式预览 */}
-            {aiOpen && (
-              <div className='mt-3 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3'>
-                <Input
-                  size='small'
-                  placeholder='风格或意境（可选，如：清冷、古风、边塞）'
-                  value={aiStyle}
-                  onChange={(e) => setAiStyle(e.target.value)}
-                  allowClear
-                />
-                <div className='flex items-center gap-2'>
-                  <Select
-                    size='small'
-                    value={aiCount}
-                    options={AI_COUNT_OPTIONS}
-                    onChange={(value) => setAiCount(value === 10 ? 10 : 5)}
-                    className='w-24'
+            {/* 批量生成与 AI 起名 */}
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-base-content/70">批量生成:</span>
+                <button type="button" className="btn btn-xs" onClick={() => handleGenerateBatch(5)}>
+                  5个
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => handleGenerateBatch(10)}
+                >
+                  10个
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-xs"
+                  onClick={() => handleGenerateBatch(20)}
+                >
+                  20个
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${aiOpen ? 'btn-primary' : ''}`}
+                  onClick={() => setAiOpen((value) => !value)}
+                >
+                  <RobotOutlined />
+                  AI 起名
+                </button>
+              </div>
+
+              {/* AI 起名面板：风格、数量、生成与流式预览 */}
+              {aiOpen && (
+                <div className="mt-3 space-y-2 rounded-md border border-base-300 bg-base-200 p-3">
+                  <input
+                    className="input input-bordered input-sm w-full"
+                    placeholder="风格或意境（可选，如：清冷、古风、边塞）"
+                    value={aiStyle}
+                    onChange={(e) => setAiStyle(e.target.value)}
                   />
-                  <Button
-                    size='small'
-                    type='primary'
-                    icon={<RobotOutlined />}
-                    loading={streaming}
-                    onClick={() => void handleAIGenerate()}
-                  >
-                    开始生成
-                  </Button>
-                  {streaming && (
-                    <Button size='small' onClick={cancel}>
-                      取消
-                    </Button>
+                  <div className="flex items-center gap-2">
+                    <select
+                      className="select select-bordered select-sm w-24"
+                      value={aiCount}
+                      onChange={(event) => setAiCount(Number(event.target.value) === 10 ? 10 : 5)}
+                    >
+                      {AI_COUNT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      disabled={streaming}
+                      onClick={() => void handleAIGenerate()}
+                    >
+                      <RobotOutlined />
+                      {streaming ? '生成中…' : '开始生成'}
+                    </button>
+                    {streaming && (
+                      <button type="button" className="btn btn-sm" onClick={cancel}>
+                        取消
+                      </button>
+                    )}
+                    <span className="text-xs text-base-content/50">使用已配置的 AI 模型</span>
+                  </div>
+                  {(streaming || streamText) && (
+                    <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded bg-base-100 p-2 text-xs text-base-content/70">
+                      {streamText || '正在生成…'}
+                    </pre>
                   )}
-                  <span className='text-xs text-gray-400'>使用已配置的 AI 模型</span>
                 </div>
-                {(streaming || streamText) && (
-                  <pre className='max-h-32 overflow-auto whitespace-pre-wrap rounded bg-white p-2 text-xs text-gray-600'>
-                    {streamText || '正在生成…'}
-                  </pre>
-                )}
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* 批量/AI 结果列表 */}
+        <section className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="card-title text-base">本次生成结果</h2>
+              <span className="text-xs text-base-content/50">共 {batchResults.length} 个</span>
+            </div>
+            {batchResults.length === 0 ? (
+              <div className="text-center text-base-content/50 py-3">
+                批量或 AI 生成后显示在这里
+              </div>
+            ) : (
+              <div className="divide-y divide-base-300">
+                {batchResults.map((item) => (
+                  <div
+                    key={`${item.name}-${item.gender}`}
+                    className="flex items-center justify-between gap-3 py-2"
+                  >
+                    <span className="cursor-pointer text-base" onClick={() => setCurrentName(item)}>
+                      {item.name}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      {getGenderTag(item.gender)}
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`复制${item.name}`}
+                        onClick={() => copyToClipboard(item.name)}
+                      >
+                        <CopyOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`发送${item.name}`}
+                        onClick={() => sendToEditor(item.name)}
+                      >
+                        <SendOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-xs"
+                        aria-label={`收藏${item.name}`}
+                        onClick={() => toggleSaveName(item.name)}
+                      >
+                        {savedNames.some((saved) => saved.name === item.name) ? (
+                          <HeartFilled className="text-error" />
+                        ) : (
+                          <HeartOutlined />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        </Card>
-
-        {/* 批量/AI 结果列表 */}
-        <Card
-          title='本次生成结果'
-          size='small'
-          extra={<span className='text-xs text-gray-400'>共 {batchResults.length} 个</span>}
-        >
-          {batchResults.length === 0 ? (
-            <div className='text-center text-gray-400 py-3'>批量或 AI 生成后显示在这里</div>
-          ) : (
-            <List
-              size='small'
-              dataSource={batchResults}
-              renderItem={(item) => (
-                <List.Item
-                  actions={[
-                    <Button
-                      key='copy'
-                      type='text'
-                      size='small'
-                      icon={<CopyOutlined />}
-                      onClick={() => copyToClipboard(item.name)}
-                    />,
-                    <Button
-                      key='send'
-                      type='text'
-                      size='small'
-                      icon={<SendOutlined />}
-                      onClick={() => sendToEditor(item.name)}
-                    />,
-                    <Button
-                      key='save'
-                      type='text'
-                      size='small'
-                      icon={
-                        savedNames.some((saved) => saved.name === item.name) ? (
-                          <HeartFilled className='text-red-500' />
-                        ) : (
-                          <HeartOutlined />
-                        )
-                      }
-                      onClick={() => toggleSaveName(item.name)}
-                    />
-                  ]}
-                >
-                  <span
-                    className='cursor-pointer text-base'
-                    onClick={() => setCurrentName(item)}
-                  >
-                    {item.name}
-                  </span>
-                  <span className='ml-2'>{getGenderTag(item.gender)}</span>
-                </List.Item>
-              )}
-            />
-          )}
-        </Card>
+        </section>
 
         {/* 最近生成 */}
-        <Card
-          title={
-            <span>
-              <ReloadOutlined className='text-blue-500 mr-2' />
-              最近生成 ({nameHistory.length})
-            </span>
-          }
-          size='small'
-          extra={
-            nameHistory.length > 0 && (
-              <Popconfirm title='清空最近生成？' onConfirm={clearHistory} okText='清空' cancelText='取消'>
-                <Button type='text' size='small' danger>
-                  清空
-                </Button>
-              </Popconfirm>
-            )
-          }
-        >
-          <div className='flex flex-wrap gap-2'>
-            {nameHistory.map((item) => {
-              const isSaved = savedNames.some((saved) => saved.name === item.name)
-              return (
-                <Tag
-                  key={item.name}
-                  className='px-3 py-2 text-base cursor-pointer hover:bg-blue-50'
-                  onClick={() => copyToClipboard(item.name)}
+        <section className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="card-title text-base">
+                <ReloadOutlined className="text-blue-500 mr-2" />
+                最近生成 ({nameHistory.length})
+              </h2>
+              {nameHistory.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs text-error"
+                  onClick={() => {
+                    if (window.confirm('清空最近生成？')) clearHistory()
+                  }}
                 >
-                  {item.name}
-                  {getGenderTag(item.gender)}
-                  <Button
-                    type='text'
-                    size='small'
-                    className={`ml-1 ${isSaved ? 'text-red-500' : 'text-gray-400'}`}
-                    icon={isSaved ? <HeartFilled /> : <HeartOutlined />}
-                    onClick={(event) => {
-                      event.stopPropagation()
-                      toggleSaveName(item.name)
-                    }}
-                  />
-                </Tag>
-              )
-            })}
-            {nameHistory.length === 0 && (
-              <div className='text-gray-400 w-full text-center py-2'>暂无历史记录</div>
-            )}
+                  清空
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {nameHistory.map((item) => {
+                const isSaved = savedNames.some((saved) => saved.name === item.name)
+                return (
+                  <span
+                    key={item.name}
+                    className="badge badge-lg gap-1 cursor-pointer hover:bg-base-300"
+                    onClick={() => copyToClipboard(item.name)}
+                  >
+                    {item.name}
+                    {getGenderTag(item.gender)}
+                    <button
+                      type="button"
+                      className={`btn btn-ghost btn-xs ${isSaved ? 'text-error' : 'text-base-content/50'}`}
+                      aria-label={`${isSaved ? '取消收藏' : '收藏'}${item.name}`}
+                      onClick={(event) => {
+                        event.stopPropagation()
+                        toggleSaveName(item.name)
+                      }}
+                    >
+                      {isSaved ? <HeartFilled /> : <HeartOutlined />}
+                    </button>
+                  </span>
+                )
+              })}
+              {nameHistory.length === 0 && (
+                <div className="text-base-content/50 w-full text-center py-2">暂无历史记录</div>
+              )}
+            </div>
           </div>
-        </Card>
+        </section>
 
         {/* 名字寓意说明 */}
-        <Card title='名字寓意分类' size='small'>
-          <Space wrap>
-            {nameCategories.map((category) => (
-              <Tag key={category.name} color='purple'>
-                {category.name}：{category.description}
-              </Tag>
-            ))}
-          </Space>
-        </Card>
+        <section className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <h2 className="card-title text-base">名字寓意分类</h2>
+            <div className="flex flex-wrap gap-2">
+              {nameCategories.map((category) => (
+                <span key={category.name} className="badge badge-primary badge-outline badge-lg">
+                  {category.name}：{category.description}
+                </span>
+              ))}
+            </div>
+          </div>
+        </section>
       </div>
 
       {/* 右侧收藏区 */}
-      <div className='w-[340px] shrink-0 overflow-auto'>
-        <Card
-          title={
-            <span>
-              <StarFilled className='text-yellow-500 mr-2' />
-              我的收藏 ({savedNames.length})
-            </span>
-          }
-          size='small'
-          extra={
-            savedNames.length > 0 && (
-              <Popconfirm title='清空全部收藏？' onConfirm={clearSavedNames} okText='清空' cancelText='取消'>
-                <Button type='text' size='small' danger>
-                  清空
-                </Button>
-              </Popconfirm>
-            )
-          }
-        >
-          {savedNames.length === 0 ? (
-            <div className='text-center text-gray-400 py-8'>暂无收藏的名字</div>
-          ) : (
-            <List
-              size='small'
-              dataSource={savedNames}
-              renderItem={(item) => (
-                <List.Item
-                  actions={[
-                    <Button
-                      key='copy'
-                      type='text'
-                      size='small'
-                      icon={<CopyOutlined />}
-                      onClick={() => copyToClipboard(item.name)}
-                    />,
-                    <Button
-                      key='send'
-                      type='text'
-                      size='small'
-                      icon={<SendOutlined />}
-                      onClick={() => sendToEditor(item.name)}
-                    />,
-                    <Button
-                      key='delete'
-                      type='text'
-                      size='small'
-                      danger
-                      icon={<DeleteOutlined />}
-                      onClick={() => deleteSavedName(item.name)}
-                    />
-                  ]}
+      <div className="w-[340px] shrink-0 overflow-auto">
+        <section className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <div className="flex items-center justify-between">
+              <h2 className="card-title text-base">
+                <StarFilled className="text-yellow-500 mr-2" />
+                我的收藏 ({savedNames.length})
+              </h2>
+              {savedNames.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs text-error"
+                  onClick={() => {
+                    if (window.confirm('清空全部收藏？')) clearSavedNames()
+                  }}
                 >
-                  <List.Item.Meta
-                    title={<span className='text-lg'>{item.name}</span>}
-                    description={getGenderTag(item.gender)}
-                  />
-                </List.Item>
+                  清空
+                </button>
               )}
-            />
-          )}
-        </Card>
+            </div>
+            {savedNames.length === 0 ? (
+              <div className="text-center text-base-content/50 py-8">暂无收藏的名字</div>
+            ) : (
+              <div className="divide-y divide-base-300">
+                {savedNames.map((item) => (
+                  <div key={item.name} className="flex items-center justify-between gap-2 py-2">
+                    <div>
+                      <div className="text-lg">{item.name}</div>
+                      {getGenderTag(item.gender)}
+                    </div>
+                    <div className="flex">
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`复制${item.name}`}
+                        onClick={() => copyToClipboard(item.name)}
+                      >
+                        <CopyOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm"
+                        aria-label={`发送${item.name}`}
+                        onClick={() => sendToEditor(item.name)}
+                      >
+                        <SendOutlined />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-ghost btn-sm text-error"
+                        aria-label={`删除${item.name}`}
+                        onClick={() => deleteSavedName(item.name)}
+                      >
+                        <DeleteOutlined />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
       </div>
     </div>
   )

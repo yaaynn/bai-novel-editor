@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react'
-import { DeleteOutlined, FolderOpenOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiDeleteOutline, mdiFolderOpenOutline } from '@mdi/js'
 import { formatLastOpened } from '../utils/workspaceHistory'
 import type { WorkspaceHistoryItem } from '../../../utils/workspace'
 
@@ -67,7 +68,7 @@ export const WorkspaceHistoryList = (props: WorkspaceHistoryListProps): JSX.Elem
               className='group flex cursor-pointer items-center gap-3 rounded-box border border-base-300 bg-base-100 px-3 py-2 transition-colors hover:border-primary/40 hover:bg-base-200'
               onClick={() => onOpen(item.path)}
             >
-              <FolderOpenOutlined className='shrink-0 text-primary' />
+              <Icon path={mdiFolderOpenOutline} size={0.75} className='shrink-0 text-primary' aria-hidden />
               <div className='min-w-0 flex-1'>
                 <div className='truncate text-sm text-base-content'>{item.name}</div>
                 <div className='truncate text-xs text-base-content/50' title={item.path}>
@@ -87,7 +88,7 @@ export const WorkspaceHistoryList = (props: WorkspaceHistoryListProps): JSX.Elem
                   onRemove(item.path)
                 }}
               >
-                <DeleteOutlined />
+                <Icon path={mdiDeleteOutline} size={0.75} aria-hidden />
               </button>
             </div>
           ))}

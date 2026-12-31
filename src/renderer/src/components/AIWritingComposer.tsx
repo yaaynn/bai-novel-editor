@@ -1,6 +1,6 @@
 import type { JSX, ReactNode } from 'react'
-import { Button, Input } from 'antd'
-import { SendOutlined, StopOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiSend, mdiStop } from '@mdi/js'
 import { AI_WRITING_MAX_INPUT_LENGTH } from '../../../utils/ai-writing'
 
 interface AIWritingComposerProps {
@@ -50,18 +50,18 @@ export const AIWritingComposer = ({
       {references}
 
       <div className='overflow-hidden rounded-xl border border-base-300 bg-base-100 shadow-sm'>
-        <Input.TextArea
-          variant='borderless'
-          autoSize={{ minRows: 2, maxRows: 5 }}
+        <textarea
+          aria-label='写作要求'
+          rows={2}
           maxLength={AI_WRITING_MAX_INPUT_LENGTH}
           value={value}
-          className='px-3 py-2.5'
+          className='textarea textarea-ghost field-sizing-content max-h-36 w-full resize-none px-3 py-2.5'
           placeholder='输入写作要求；留空发送将按上下文续写，输入 @ 引用设定'
           onChange={(event) => onChange(event.target.value)}
           onFocus={onFocus}
-          onPressEnter={(event) => {
+          onKeyDown={(event) => {
             // Enter 发送，Shift+Enter 换行
-            if (!event.shiftKey) {
+            if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
               event.preventDefault()
               onSend()
             }
@@ -78,19 +78,20 @@ export const AIWritingComposer = ({
             {usageSummary ? ` · ${usageSummary}` : ''}
           </span>
           {streaming ? (
-            <Button danger size='small' icon={<StopOutlined />} onClick={onStop}>
+            <button type='button' className='btn btn-error btn-sm' onClick={onStop}>
+              <Icon path={mdiStop} size={0.7} aria-hidden />
               停止
-            </Button>
+            </button>
           ) : (
-            <Button
-              type='primary'
-              size='small'
-              icon={<SendOutlined />}
+            <button
+              type='button'
+              className='btn btn-primary btn-sm'
               onClick={onSend}
               disabled={disabled}
             >
+              <Icon path={mdiSend} size={0.7} aria-hidden />
               发送
-            </Button>
+            </button>
           )}
         </div>
       </div>

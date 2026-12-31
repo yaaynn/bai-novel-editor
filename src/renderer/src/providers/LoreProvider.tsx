@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode
 } from 'react'
-import { message } from 'antd'
+import { message } from '../components/notifications'
 import {
   createDefaultLoreFile,
   normalizeLoreFile,

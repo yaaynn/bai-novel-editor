@@ -1,4 +1,5 @@
-import { FolderOpenOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiFolderOpenOutline } from '@mdi/js'
 import { JSX } from 'react'
 import { WorkspaceHistoryList } from './WorkspaceHistoryList'
 import { ThemeToggle } from './ThemeToggle'
@@ -47,7 +48,7 @@ export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element =>
           <div className='flex flex-col justify-between border-b border-base-300 bg-base-200/70 p-7 md:border-b-0 md:border-r'>
             <div>
               <div className='mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary text-primary-content shadow-lg shadow-primary/20'>
-                <FolderOpenOutlined className='text-2xl' />
+                <Icon path={mdiFolderOpenOutline} size={1} aria-hidden />
               </div>
               <h1 className='text-2xl font-bold tracking-tight text-base-content'>小说编辑器</h1>
               <p className='mt-2 text-sm leading-6 text-base-content/60'>
@@ -71,7 +72,7 @@ export const WorkspaceSelector = (props: WorkspaceSelectorProps): JSX.Element =>
               {props.isLoading ? (
                 <span className='loading loading-spinner loading-sm' />
               ) : (
-                <FolderOpenOutlined className='text-lg' />
+                <Icon path={mdiFolderOpenOutline} size={0.75} aria-hidden />
               )}
               <span className='flex-1'>选择一个文件夹作为您的工作区</span>
             </button>

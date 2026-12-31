@@ -1,90 +1,143 @@
-import { useEffect } from 'react'
-import { Modal, notification, Progress } from 'antd'
+import { useEffect, useState, useSyncExternalStore, type JSX } from 'react'
+import { createPortal } from 'react-dom'
 import type { UpdateStatus } from '../../../utils/updater'
+import { ModalDialog } from './ModalDialog'
+import { getActiveDialog, subscribeDialogs } from './modal-stack'
+import { message } from './notifications'
 
-/** 下载进度通知的固定 key，便于后续更新与关闭同一条通知 */
-const PROGRESS_NOTIFICATION_KEY = 'update-download-progress'
+interface UpdatePrompt {
+  title: string
+  content: string
+  confirmLabel: string
+  cancelLabel?: string
+  action?: () => Promise<void>
+}
 
-/**
- * 在线更新提示组件（不渲染任何 DOM）。
- * 主进程通过 channels.UPDATE_STATUS 推送状态，这里统一负责：
- * - 发现新版本时询问下载（macOS 引导打开发布页）
- * - 下载中展示进度
- * - 下载完成后询问是否立即重启安装
- * - 手动检查时才提示“已是最新 / 检查失败”
- */
-export function UpdateNotifier(): null {
+/** 展示主进程推送的更新状态，自动检查失败时不打扰用户。 */
+export function UpdateNotifier(): JSX.Element {
+  const [prompts, setPrompts] = useState<UpdatePrompt[]>([])
+  const [progress, setProgress] = useState<number | null>(null)
+  const [busy, setBusy] = useState(false)
+  const activeDialog = useSyncExternalStore(subscribeDialogs, getActiveDialog, () => null)
+
   useEffect(() => {
-    /** 根据主进程状态展示对应提示 */
+    let active = true
+    let receivedStatus = false
     const handleStatus = (status: UpdateStatus): void => {
+      if (!active) return
+      receivedStatus = true
+      if (status.state === 'downloading') {
+        setProgress(Math.max(0, Math.min(100, status.percent ?? 0)))
+        return
+      }
+      if (['downloaded', 'error', 'disabled', 'not-available', 'idle'].includes(status.state)) {
+        setProgress(null)
+      }
+
+      let prompt: UpdatePrompt | null = null
       switch (status.state) {
-        case 'available': {
-          const canAutoUpdate = status.canAutoUpdate
-          Modal.confirm({
+        case 'available':
+          prompt = {
             title: '发现新版本',
-            content: canAutoUpdate
+            content: status.canAutoUpdate
               ? `新版本 v${status.version} 已发布，是否立即下载更新？`
               : `新版本 v${status.version} 已发布，当前平台请前往发布页手动下载安装。`,
-            okText: canAutoUpdate ? '下载更新' : '打开发布页',
-            cancelText: '稍后',
-            onOk: () =>
-              canAutoUpdate ? window.api.downloadUpdate() : window.api.openReleasesPage()
-          })
-          break
-        }
-        case 'downloading':
-          // 使用固定 key 让进度在原通知上持续更新
-          notification.open({
-            key: PROGRESS_NOTIFICATION_KEY,
-            message: '正在下载更新',
-            description: <Progress percent={status.percent ?? 0} size="small" />,
-            duration: 0
-          })
+            confirmLabel: status.canAutoUpdate ? '下载更新' : '打开发布页',
+            cancelLabel: '稍后',
+            action: status.canAutoUpdate ? window.api.downloadUpdate : window.api.openReleasesPage
+          }
           break
         case 'downloaded':
-          notification.destroy(PROGRESS_NOTIFICATION_KEY)
-          Modal.confirm({
+          prompt = {
             title: '更新已就绪',
             content: `新版本 v${status.version} 已下载完成，重启应用后自动安装。`,
-            okText: '立即重启',
-            cancelText: '稍后',
-            onOk: () => window.api.installUpdate()
-          })
+            confirmLabel: '立即重启',
+            cancelLabel: '稍后',
+            action: window.api.installUpdate
+          }
           break
         case 'not-available':
-          // 只有手动检查才提示，避免每次启动都打扰
-          if (status.manual) {
-            Modal.info({ title: '检查更新', content: '当前已是最新版本。' })
-          }
+          if (status.manual) prompt = { title: '检查更新', content: '当前已是最新版本。', confirmLabel: '确定' }
           break
         case 'disabled':
-          if (status.manual) {
-            Modal.info({ title: '检查更新', content: status.message ?? '当前环境不支持在线更新。' })
-          }
+          if (status.manual) prompt = { title: '检查更新', content: status.message ?? '当前环境不支持在线更新。', confirmLabel: '确定' }
           break
         case 'error':
-          if (status.manual) {
-            Modal.error({ title: '检查更新失败', content: status.message ?? '未知错误' })
-          }
+          if (status.manual) prompt = { title: '检查更新失败', content: status.message ?? '未知错误', confirmLabel: '确定' }
           break
         default:
           break
       }
+      if (prompt) setPrompts((current) => [...current, prompt])
     }
 
-    // 订阅主进程推送；组件卸载（含开发态热更新）时取消订阅
     const unsubscribe = window.api.onUpdateStatus(handleStatus)
-
-    // 页面刷新后恢复“已下载待安装”的提示，其余状态不重复打扰
     void window.api.getUpdateStatus().then((status) => {
-      if (status.state === 'downloaded') handleStatus(status)
+      if (!receivedStatus && status.state === 'downloaded') handleStatus(status)
+    }).catch((error) => {
+      console.error('读取更新状态失败', error)
     })
-
-    return (): void => {
+    return () => {
+      active = false
       unsubscribe()
-      notification.destroy(PROGRESS_NOTIFICATION_KEY)
     }
   }, [])
 
-  return null
+  const prompt = prompts[0]
+  const dismiss = (): void => setPrompts((current) => current.slice(1))
+  const confirm = async (): Promise<void> => {
+    if (!prompt || busy) return
+    if (!prompt.action) {
+      dismiss()
+      return
+    }
+    setBusy(true)
+    try {
+      await prompt.action()
+      dismiss()
+    } catch (error) {
+      console.error('更新操作失败', error)
+      message.error('更新操作失败，请重试')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const progressNotice = progress !== null && (
+    <div className='toast toast-end toast-top z-[9999]'>
+      <div className='alert bg-base-100 shadow-lg'>
+        <div className='min-w-52'>
+          <div className='mb-2 flex items-center justify-between gap-3'>
+            <span>正在下载更新</span>
+            <button type='button' className='btn btn-ghost btn-xs' aria-label='关闭下载进度' onClick={() => setProgress(null)}>✕</button>
+          </div>
+          <progress aria-label='更新下载进度' className='progress progress-primary w-full' value={progress} max={100} />
+          <div className='text-right text-xs text-base-content/60'>{progress}%</div>
+        </div>
+      </div>
+    </div>
+  )
+
+  return (
+    <>
+      {activeDialog && progressNotice ? createPortal(progressNotice, activeDialog) : progressNotice}
+      <ModalDialog
+        open={Boolean(prompt)}
+        title={prompt?.title ?? '检查更新'}
+        onClose={() => {
+          if (!busy) dismiss()
+        }}
+        footer={
+          <div className='flex justify-end gap-2'>
+            {prompt?.cancelLabel && <button type='button' className='btn btn-sm' disabled={busy} onClick={dismiss}>{prompt.cancelLabel}</button>}
+            <button type='button' className='btn btn-primary btn-sm' disabled={busy} onClick={() => void confirm()}>
+              {prompt?.confirmLabel ?? '确定'}
+            </button>
+          </div>
+        }
+      >
+        {prompt?.content}
+      </ModalDialog>
+    </>
+  )
 }

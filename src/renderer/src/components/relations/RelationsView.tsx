@@ -6,28 +6,10 @@ import {
   useState,
   type JSX
 } from 'react'
-import {
-  Alert,
-  Button,
-  Dropdown,
-  Input,
-  Modal,
-  Segmented,
-  Select,
-  Spin,
-  Tooltip,
-  message
-} from 'antd'
-import {
-  AimOutlined,
-  ApartmentOutlined,
-  DeleteOutlined,
-  DownOutlined,
-  DownloadOutlined,
-  EditOutlined,
-  PlusOutlined,
-  SearchOutlined
-} from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiDownload, mdiGraphOutline, mdiPlus, mdiTarget } from '@mdi/js'
+import { message } from '../notifications'
+import { ModalDialog } from '../ModalDialog'
 import '@xyflow/react/dist/style.css'
 import './relations.css'
 import {
@@ -129,6 +111,32 @@ export const RelationsView = (props: RelationsViewProps): JSX.Element => {
     mode: 'create'
   })
   const [exporting, setExporting] = useState(false)
+  const [deleteVersion, setDeleteVersion] = useState<{ id: string; name: string } | null>(null)
+  const versionMenuRef = useRef<HTMLDetailsElement>(null)
+  const typeMenuRef = useRef<HTMLDetailsElement>(null)
+
+  useEffect(() => {
+    const closeMenus = (event: PointerEvent): void => {
+      for (const menu of [versionMenuRef.current, typeMenuRef.current]) {
+        if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return
+      for (const menu of [versionMenuRef.current, typeMenuRef.current]) {
+        if (menu?.open) {
+          menu.open = false
+          menu.querySelector('summary')?.focus()
+        }
+      }
+    }
+    document.addEventListener('pointerdown', closeMenus)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeMenus)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [])
 
   // 最新文件引用：供保存回调与卸载清理读取
   const fileRef = useRef<RelationsFile | null>(null)
@@ -567,23 +575,20 @@ export const RelationsView = (props: RelationsViewProps): JSX.Element => {
       return
     }
 
-    Modal.confirm({
-      title: '删除关系图版本',
-      content: `确定删除「${activeVersion.name}」吗？该版本的节点与连线将一并删除。`,
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: () => {
-        updateFile((prev) => {
-          const remaining = prev.versions.filter((version) => version.id !== activeVersion.id)
-          if (remaining.length === 0) return prev
-          const nextActive = remaining.some((version) => version.id === prev.activeVersionId)
-            ? prev.activeVersionId
-            : [...remaining].sort((a, b) => b.updatedAt - a.updatedAt)[0].id
-          return { ...prev, versions: remaining, activeVersionId: nextActive }
-        })
-      }
+    setDeleteVersion({ id: activeVersion.id, name: activeVersion.name })
+  }
+
+  const confirmDeleteVersion = (): void => {
+    if (!deleteVersion) return
+    updateFile((prev) => {
+      const remaining = prev.versions.filter((version) => version.id !== deleteVersion.id)
+      if (remaining.length === 0) return prev
+      const nextActive = remaining.some((version) => version.id === prev.activeVersionId)
+        ? prev.activeVersionId
+        : [...remaining].sort((a, b) => b.updatedAt - a.updatedAt)[0].id
+      return { ...prev, versions: remaining, activeVersionId: nextActive }
     })
+    setDeleteVersion(null)
   }
 
   /** 备份损坏文件并重建空关系图 */
@@ -640,8 +645,8 @@ export const RelationsView = (props: RelationsViewProps): JSX.Element => {
   // 加载中
   if (loading) {
     return (
-      <div className='flex h-full items-center justify-center bg-white'>
-        <Spin tip='正在加载关系图…' />
+      <div className='flex h-full items-center justify-center bg-base-100'>
+        <span className='loading loading-spinner' role='status' aria-label='正在加载关系图' />
       </div>
     )
   }
@@ -649,133 +654,134 @@ export const RelationsView = (props: RelationsViewProps): JSX.Element => {
   // 文件损坏：提示用户备份，不静默覆盖
   if (corrupt) {
     return (
-      <div className='flex h-full items-center justify-center bg-white p-6'>
-        <Alert
-          type='error'
-          showIcon
-          className='max-w-xl'
-          message='关系图文件损坏'
-          description={`无法解析 ${novelPath}/.relations.json。为避免覆盖原始数据，已停止自动保存。`}
-          action={
-            <Button danger type='primary' onClick={() => void handleRecover()}>
-              备份并重建
-            </Button>
-          }
-        />
+      <div className='flex h-full items-center justify-center bg-base-100 p-6'>
+        <div role='alert' className='alert alert-error max-w-xl'>
+          <div>
+            <div className='font-semibold'>关系图文件损坏</div>
+            <div>{`无法解析 ${novelPath}/.relations.json。为避免覆盖原始数据，已停止自动保存。`}</div>
+          </div>
+          <button type='button' className='btn btn-error btn-sm' onClick={() => void handleRecover()}>
+            备份并重建
+          </button>
+        </div>
       </div>
     )
   }
 
   if (!file || !activeVersion) {
     return (
-      <div className='flex h-full items-center justify-center bg-white text-sm text-gray-400'>
+      <div className='flex h-full items-center justify-center bg-base-100 text-sm text-base-content/60'>
         暂无关系图数据
       </div>
     )
   }
 
   return (
-    <div className='flex h-full min-h-0 flex-col bg-white'>
+    <div className='flex h-full min-h-0 flex-col bg-base-100'>
       {/* 顶部工具栏：版本、搜索、筛选与操作 */}
-      <div className='flex flex-wrap items-center gap-2 border-b border-gray-200 px-3 py-2'>
-        <ApartmentOutlined className='text-gray-400' />
-        <Select
-          className='w-56'
+      <div className='flex flex-wrap items-center gap-2 border-b border-base-300 px-3 py-2'>
+        <Icon path={mdiGraphOutline} size={0.7} className='text-base-content/60' aria-hidden />
+        <select
+          aria-label='关系图版本'
+          className='select select-sm w-56'
           value={activeVersion.id}
-          onChange={handleSelectVersion}
-          options={file.versions.map((version) => {
+          onChange={(event) => handleSelectVersion(event.target.value)}
+        >
+          {file.versions.map((version) => {
             const chapterTitle = version.chapterId
               ? chapterTitleById.get(version.chapterId) ?? '章节已删除'
               : ''
-            return {
-              value: version.id,
-              label: chapterTitle ? `${version.name} · ${chapterTitle}` : version.name
-            }
+            return <option key={version.id} value={version.id}>{chapterTitle ? `${version.name} · ${chapterTitle}` : version.name}</option>
           })}
-        />
-        <Button
-          size='small'
-          icon={<PlusOutlined />}
-          onClick={() => setVersionModal({ open: true, mode: 'create' })}
-        >
+        </select>
+        <button type='button' className='btn btn-sm' onClick={() => setVersionModal({ open: true, mode: 'create' })}>
+          <Icon path={mdiPlus} size={0.65} aria-hidden />
           新建版本
-        </Button>
-        <Dropdown
-          trigger={['click']}
-          menu={{
-            items: [
-              { key: 'edit', label: '重命名 / 绑定章节', icon: <EditOutlined /> },
-              { key: 'delete', label: '删除版本', icon: <DeleteOutlined />, danger: true }
-            ],
-            onClick: ({ key }) => {
-              if (key === 'edit') setVersionModal({ open: true, mode: 'edit' })
-              if (key === 'delete') handleDeleteVersion()
-            }
-          }}
-        >
-          <Button size='small'>
-            版本操作 <DownOutlined />
-          </Button>
-        </Dropdown>
+        </button>
+        <details ref={versionMenuRef} className='dropdown'>
+          <summary role='button' className='btn btn-sm'>版本操作</summary>
+          <ul className='menu dropdown-content z-30 mt-1 w-48 rounded-box bg-base-100 p-2 shadow-lg'>
+            <li><button type='button' onClick={() => {
+              if (versionMenuRef.current) versionMenuRef.current.open = false
+              setVersionModal({ open: true, mode: 'edit' })
+            }}>重命名 / 绑定章节</button></li>
+            <li><button type='button' className='text-error' onClick={() => {
+              if (versionMenuRef.current) versionMenuRef.current.open = false
+              handleDeleteVersion()
+            }}>删除版本</button></li>
+          </ul>
+        </details>
 
-        <div className='mx-1 h-4 w-px bg-gray-200' />
+        <div className='mx-1 h-4 w-px bg-base-300' />
 
-        <Input
-          allowClear
-          size='small'
-          className='w-44'
-          prefix={<SearchOutlined className='text-gray-400' />}
+        <input
+          type='search'
+          className='input input-sm w-44'
           placeholder='搜索节点'
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <Select
-          mode='multiple'
-          allowClear
-          size='small'
-          maxTagCount={1}
-          className='w-44'
-          placeholder='全部类型'
-          value={visibleTypeKeys}
-          onChange={(values) => setVisibleTypeKeys(values)}
-          options={lore.types.map((type) => ({ value: type.key, label: type.label }))}
-        />
+        <details ref={typeMenuRef} className='dropdown'>
+          <summary role='button' aria-label='筛选节点类型' className='btn btn-sm w-44 justify-between'>
+            {visibleTypeKeys.length === 0 ? '全部类型' : `已选 ${visibleTypeKeys.length} 个类型`}
+          </summary>
+          <div className='dropdown-content z-30 mt-1 max-h-64 w-44 overflow-auto rounded-box bg-base-100 p-2 shadow-lg'>
+            {lore.types.map((type) => (
+              <label key={type.key} className='flex cursor-pointer items-center gap-2 rounded px-2 py-1 hover:bg-base-200'>
+                <input
+                  type='checkbox'
+                  className='checkbox checkbox-sm'
+                  checked={visibleTypeKeys.includes(type.key)}
+                  onChange={(event) => {
+                    const checked = event.target.checked
+                    setVisibleTypeKeys((current) =>
+                      checked ? [...current, type.key] : current.filter((key) => key !== type.key)
+                    )
+                  }}
+                />
+                <span>{type.label}</span>
+              </label>
+            ))}
+            <button type='button' className='btn btn-ghost btn-xs mt-1' onClick={() => setVisibleTypeKeys([])}>
+              清除类型筛选
+            </button>
+          </div>
+        </details>
 
-        <Button size='small' type='primary' icon={<PlusOutlined />} onClick={() => setAddOpen(true)}>
+        <button type='button' className='btn btn-primary btn-sm' onClick={() => setAddOpen(true)}>
+          <Icon path={mdiPlus} size={0.65} aria-hidden />
           添加节点
-        </Button>
+        </button>
         {/* 自动整理方向：左右逐行 / 上下逐列，选择会被记住 */}
-        <Tooltip title='自动整理方向：左右逐行 / 上下逐列'>
-          <Segmented
-            size='small'
-            value={layoutDirection}
-            onChange={(value) => {
-              const next: RelationsLayoutDirection =
-                value === 'vertical' ? 'vertical' : 'horizontal'
-              setLayoutDirection(next)
-              saveLayoutDirection(next)
-            }}
-            options={[
-              { label: '左右', value: 'horizontal' },
-              { label: '上下', value: 'vertical' }
-            ]}
-          />
-        </Tooltip>
-        <Tooltip title='按类型分组，并按所选方向重新排列节点'>
-          <Button size='small' icon={<AimOutlined />} onClick={handleAutoLayout}>
-            自动整理
-          </Button>
-        </Tooltip>
-        <Button
-          size='small'
-          icon={<DownloadOutlined />}
-          loading={exporting}
+        <div className='join' role='group' aria-label='自动整理方向'>
+          {([['horizontal', '左右'], ['vertical', '上下']] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type='button'
+              className={`btn btn-sm join-item ${layoutDirection === value ? 'btn-active' : ''}`}
+              aria-pressed={layoutDirection === value}
+              onClick={() => {
+                setLayoutDirection(value)
+                saveLayoutDirection(value)
+              }}
+            >{label}</button>
+          ))}
+        </div>
+        <button type='button' className='btn btn-sm' title='按类型分组，并按所选方向重新排列节点' onClick={handleAutoLayout}>
+          <Icon path={mdiTarget} size={0.65} aria-hidden />
+          自动整理
+        </button>
+        <button
+          type='button'
+          className='btn btn-sm'
+          disabled={exporting}
           onClick={() => void handleExport()}
         >
+          {exporting ? <span className='loading loading-spinner loading-xs' /> : <Icon path={mdiDownload} size={0.65} aria-hidden />}
           导出图片
-        </Button>
+        </button>
 
-        <span className='ml-auto text-xs text-gray-400'>
+        <span className='ml-auto text-xs text-base-content/60'>
           {SAVE_TEXT[saveState] ?? ''}
         </span>
       </div>
@@ -841,6 +847,20 @@ export const RelationsView = (props: RelationsViewProps): JSX.Element => {
         onCancel={() => setVersionModal({ open: false, mode: 'create' })}
         onConfirm={handleVersionConfirm}
       />
+
+      <ModalDialog
+        open={Boolean(deleteVersion)}
+        title='删除关系图版本'
+        onClose={() => setDeleteVersion(null)}
+        footer={
+          <div className='flex justify-end gap-2'>
+            <button type='button' className='btn btn-sm' onClick={() => setDeleteVersion(null)}>取消</button>
+            <button type='button' className='btn btn-error btn-sm' onClick={confirmDeleteVersion}>删除</button>
+          </div>
+        }
+      >
+        确定删除「{deleteVersion?.name}」吗？该版本的节点与连线将一并删除。
+      </ModalDialog>
 
       {/* 设定详情 */}
       <LoreDetailModal

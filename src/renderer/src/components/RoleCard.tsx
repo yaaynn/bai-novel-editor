@@ -1,6 +1,6 @@
 import { JSX, useEffect, useState } from 'react'
-import { Image } from 'antd'
-import { UserOutlined, ManOutlined, WomanOutlined, QuestionOutlined } from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiAccountOutline, mdiGenderMale, mdiGenderFemale, mdiHelp } from '@mdi/js'
 import { Role } from '../types/role'
 
 interface RoleCardProps {
@@ -39,62 +39,55 @@ export const RoleCard = (props: RoleCardProps): JSX.Element => {
   // 性别图标
   const renderGenderIcon = (): JSX.Element => {
     if (role.gender === '男') {
-      return <ManOutlined className='text-blue-500' />
+      return <Icon path={mdiGenderMale} size={0.65} className="text-info" aria-hidden />
     } else if (role.gender === '女') {
-      return <WomanOutlined className='text-pink-500' />
+      return <Icon path={mdiGenderFemale} size={0.65} className="text-secondary" aria-hidden />
     }
-    return <QuestionOutlined className='text-gray-400' />
+    return <Icon path={mdiHelp} size={0.65} className="text-ai-muted" aria-hidden />
   }
 
   return (
     <div
       className={`flex gap-3 p-3 border rounded-lg cursor-pointer transition-colors ${
         isSelected
-          ? 'border-cyan-500 bg-cyan-50'
-          : 'border-gray-200 bg-white hover:border-gray-300 hover:bg-gray-50'
+          ? 'border-primary bg-primary/10'
+          : 'border-ai-border bg-ai-surface hover:border-primary/40 hover:bg-ai-surface-muted'
       }`}
       onClick={onClick}
     >
       {/* 头像 */}
-      <div className='shrink-0'>
-        <div className='w-16 h-20 border border-gray-200 rounded overflow-hidden bg-gray-50 flex items-center justify-center'>
+      <div className="shrink-0">
+        <div className="flex h-20 w-16 items-center justify-center overflow-hidden rounded border border-ai-border bg-ai-surface-muted">
           {avatarUrl ? (
-            <Image
+            <img
               src={avatarUrl}
-              alt='头像'
-              className='w-full h-full object-cover'
-              preview={false}
+              alt="头像"
+              className="w-full h-full object-cover"
               width={64}
               height={80}
             />
           ) : (
-            <UserOutlined style={{ fontSize: 24 }} className='text-gray-300' />
+            <Icon path={mdiAccountOutline} size={1} className="text-ai-muted" aria-hidden />
           )}
         </div>
       </div>
 
       {/* 信息 */}
-      <div className='flex-1 min-w-0'>
+      <div className="flex-1 min-w-0">
         {/* 姓名 */}
-        <div className='font-medium text-gray-800 truncate'>{role.name || '未命名'}</div>
+        <div className="truncate font-medium text-ai-text-strong">{role.name || '未命名'}</div>
 
         {/* 性别 */}
-        <div className='flex items-center gap-1 text-sm text-gray-600 mt-1'>
+        <div className="mt-1 flex items-center gap-1 text-sm text-ai-muted">
           {renderGenderIcon()}
           <span>{role.gender || '未知'}</span>
         </div>
 
         {/* 生日 */}
-        <div className='text-sm text-gray-500 mt-1'>
-          生日: {role.birthday || '未知'}
-        </div>
+        <div className="mt-1 text-sm text-ai-muted">生日: {role.birthday || '未知'}</div>
 
         {/* 编码 */}
-        {role.code && (
-          <div className='text-xs text-gray-400 mt-1 font-mono'>
-            #{role.code}
-          </div>
-        )}
+        {role.code && <div className="mt-1 font-mono text-xs text-ai-muted">#{role.code}</div>}
       </div>
     </div>
   )

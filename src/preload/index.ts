@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { electronAPI } from '@electron-toolkit/preload'
-import { TreeDataNode } from 'antd'
+import type { FileTreeDataNode } from '../utils/file-tree'
 import { channels } from '../utils/channels'
 import type { ExportNovelPayload, ExportResult } from '../utils/novel-export'
 import type { WorkspaceState } from '../utils/workspace'
@@ -38,7 +38,7 @@ import type { PluginListResult } from '../utils/plugins'
 import type { UpdateStatus } from '../utils/updater'
 
 export interface IElectronWindowAPI {
-  getDirectoryTree: (directoryPath: string) => Promise<TreeDataNode | undefined>
+  getDirectoryTree: (directoryPath: string) => Promise<FileTreeDataNode | undefined>
   saveFile: (filePath: string, content: string) => Promise<void>
   readFile: (filePath: string) => Promise<string>
   // 设定库：读取/保存工作区根目录的 .lore 文件
@@ -129,7 +129,7 @@ export interface IElectronWindowAPI {
 }
 // Custom APIs for renderer
 const api: IElectronWindowAPI = {
-  getDirectoryTree: (directoryPath: string): Promise<TreeDataNode | undefined> => {
+  getDirectoryTree: (directoryPath: string): Promise<FileTreeDataNode | undefined> => {
     return ipcRenderer.invoke(channels.GET_DIRECTORY_TREE, directoryPath)
   },
   // 保存文件

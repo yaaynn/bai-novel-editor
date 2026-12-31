@@ -5,7 +5,7 @@
   width: 10px;
   height: 10px;
   border: 2px solid #94a3b8;
-  background: #fff;
+  background: var(--color-base-100);
 }
 
 .relation-node:hover .relation-handle {
@@ -18,7 +18,7 @@
   stroke-width: 2 !important;
 }
 
-/* 连线标签使用白底，避免压在网格上难以辨认 */
+/* 连线标签使用主题背景，避免压在网格上难以辨认 */
 .react-flow__edge-textbg {
-  fill: #ffffff;
+  fill: var(--color-base-100);
 }

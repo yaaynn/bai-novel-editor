@@ -1,5 +1,5 @@
 import { JSX, useEffect, useMemo, useRef } from 'react'
-import { message } from 'antd'
+import { message } from './notifications'
 import type { PluginDescriptor, PluginPermission } from '../../../utils/plugins'
 import { getActiveEditorContent, insertIntoActiveEditor } from '../editor/active-editor'
 

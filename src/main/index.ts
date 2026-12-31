@@ -4,6 +4,7 @@ import { join } from 'path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import { channels } from '../utils/channels'
+import type { FileTreeDataNode } from '../utils/file-tree'
 import {
   appMenus,
   AppMenuKeys,
@@ -75,20 +76,6 @@ registerPluginScheme()
 // E2E 测试可通过环境变量指定独立的数据目录，避免测试读写日常使用的真实数据
 if (process.env['NOVEL_EDITOR_USER_DATA']) {
   app.setPath('userData', process.env['NOVEL_EDITOR_USER_DATA'])
-}
-
-/**
- * 主进程侧的文件树节点类型。
- * 主进程不依赖 antd（渲染层 UI 库），这里定义结构兼容的最小类型，
- * 并额外承载 isChapterFolder 标记供渲染层判断章节文件夹。
- */
-interface FileTreeDataNode {
-  title: string
-  key: string
-  isLeaf?: boolean
-  /** 是否为章节文件夹（含 .chapter 文件） */
-  isChapterFolder?: boolean
-  children?: FileTreeDataNode[]
 }
 
 // 关窗保护：渲染层确认未保存内容处理完毕后，才允许窗口真正关闭

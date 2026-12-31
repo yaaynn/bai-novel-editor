@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState, type JSX } from 'react'
-import { Button, Checkbox, Empty, Input, Modal, Select } from 'antd'
-import { SearchOutlined } from '@ant-design/icons'
+import { ModalDialog } from '../ModalDialog'
 import type { LoreEntity, LoreType } from '../../../../utils/lore'
 
 interface AddNodesModalProps {
@@ -82,36 +81,38 @@ export const AddNodesModal = (props: AddNodesModalProps): JSX.Element => {
   }
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       title='添加节点'
       width={720}
-      onCancel={onCancel}
+      onClose={onCancel}
       footer={
-        <div className='flex items-center justify-between'>
-          <span className='text-xs text-gray-400'>已选择 {selectedIds.size} 个条目</span>
+        <div className='flex w-full items-center justify-between'>
+          <span className='text-xs text-base-content/60'>已选择 {selectedIds.size} 个条目</span>
           <div className='flex gap-2'>
-            <Button onClick={onCancel}>取消</Button>
-            <Button type='primary' disabled={selectedIds.size === 0} onClick={handleConfirm}>
+            <button type='button' className='btn btn-sm' onClick={onCancel}>取消</button>
+            <button type='button' className='btn btn-primary btn-sm' disabled={selectedIds.size === 0} onClick={handleConfirm}>
               添加
-            </Button>
+            </button>
           </div>
         </div>
       }
     >
       {/* 筛选区：类型 + 搜索 */}
       <div className='mb-3 flex items-center gap-2'>
-        <Select
-          allowClear
-          placeholder='全部类型'
-          className='w-40'
-          value={activeType}
-          onChange={(value) => setActiveType(value)}
-          options={types.map((type) => ({ value: type.key, label: type.label }))}
-        />
-        <Input
-          allowClear
-          prefix={<SearchOutlined className='text-gray-400' />}
+        <select
+          aria-label='筛选类型'
+          className='select select-sm w-40'
+          value={activeType ?? ''}
+          onChange={(event) => setActiveType(event.target.value || undefined)}
+        >
+          <option value=''>全部类型</option>
+          {types.map((type) => <option key={type.key} value={type.key}>{type.label}</option>)}
+        </select>
+        <input
+          type='search'
+          aria-label='搜索名称或别名'
+          className='input input-sm min-w-0 flex-1'
           placeholder='搜索名称或别名'
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -120,45 +121,46 @@ export const AddNodesModal = (props: AddNodesModalProps): JSX.Element => {
 
       <div className='max-h-[55vh] overflow-auto pr-1'>
         {groups.length === 0 ? (
-          <Empty
-            image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description={
+          <div className='py-8 text-center text-sm text-base-content/60'>
+            {
               entities.length === 0
                 ? '设定库还没有条目，请先在设定库中创建人物、场景或装备'
                 : '没有可添加的条目'
             }
-          />
+          </div>
         ) : (
           groups.map((group) => (
             <div key={group.type.key} className='mb-4'>
-              <div className='mb-2 flex items-center gap-2 text-xs font-medium text-gray-500'>
+              <div className='mb-2 flex items-center gap-2 text-xs font-medium text-base-content/60'>
                 <span
                   className='inline-block h-2 w-2 rounded-full'
                   style={{ backgroundColor: group.type.color }}
                 />
                 {group.type.label}
-                <span className='text-gray-300'>({group.items.length})</span>
+                <span className='text-base-content/40'>({group.items.length})</span>
               </div>
               <div className='grid grid-cols-2 gap-x-4 gap-y-1.5'>
                 {group.items.map((entity) => (
-                  <Checkbox
-                    key={entity.id}
-                    checked={selectedIds.has(entity.id)}
-                    onChange={(event) => toggleEntity(entity.id, event.target.checked)}
-                  >
-                    <span className='text-sm text-gray-700'>{entity.name}</span>
+                  <label key={entity.id} className='flex min-w-0 cursor-pointer items-center gap-2'>
+                    <input
+                      type='checkbox'
+                      className='checkbox checkbox-sm'
+                      checked={selectedIds.has(entity.id)}
+                      onChange={(event) => toggleEntity(entity.id, event.target.checked)}
+                    />
+                    <span className='text-sm text-base-content/80'>{entity.name}</span>
                     {entity.aliases.length > 0 && (
-                      <span className='ml-1 truncate text-xs text-gray-400'>
+                      <span className='truncate text-xs text-base-content/60'>
                         {entity.aliases.slice(0, 2).join('、')}
                       </span>
                     )}
-                  </Checkbox>
+                  </label>
                 ))}
               </div>
             </div>
           ))
         )}
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

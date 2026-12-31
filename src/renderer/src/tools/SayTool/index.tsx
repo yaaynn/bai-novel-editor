@@ -1,9 +1,7 @@
-import { AutoComplete, AutoCompleteProps, Button, Input, Select, message } from 'antd'
+import { message } from '../../components/notifications'
 import { JSX, useEffect, useMemo, useRef, useState } from 'react'
-import TextArea from 'antd/es/input/TextArea'
 import pinyin from 'pinyin'
-import { RobotOutlined } from '@ant-design/icons'
-import { useCore } from '../../providers/CoreProvider'
+import { ModalDialog } from '../../components/ModalDialog'
 import { useLore } from '../../providers/LoreProvider'
 import {
   getActiveEditorContent,
@@ -108,12 +106,13 @@ function readSayDraft(): SayDraft {
 }
 
 export const SayTool = (): JSX.Element => {
-  const { core } = useCore()
   const { lore, workspacePath } = useLore()
 
   // 说话人候选与当前输入；草稿在首次渲染前同步读取，避免先用空值覆盖旧草稿
   const initialDraft = useMemo(readSayDraft, [])
-  const [userOptions, setUserOptions] = useState<AutoCompleteProps['options']>([])
+  const [userOptions, setUserOptions] = useState<string[]>([])
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false)
+  const [activeSuggestionIndex, setActiveSuggestionIndex] = useState(-1)
   const [currentUser, setCurrentUser] = useState(initialDraft.currentUser)
   const [currentTag, setCurrentTag] = useState(initialDraft.currentTag)
   const [talk, setTalk] = useState(initialDraft.talk)
@@ -131,6 +130,7 @@ export const SayTool = (): JSX.Element => {
 
   // 旧版角色库（.role 文件）转换出的条目：与设定库合并后作为候选与 AI 背景
   const [legacyRoleEntities, setLegacyRoleEntities] = useState<LoreEntity[]>([])
+  const [deleteTarget, setDeleteTarget] = useState<string | null>(null)
 
   // 工作区变化时重新扫描角色库；只读加载，不修改 .role 文件
   useEffect(() => {
@@ -270,7 +270,7 @@ export const SayTool = (): JSX.Element => {
         return { name, pinyinInitials: [] }
       }
     })
-    setUserOptions(userListRef.current.map((item) => ({ label: item.name, value: item.name })))
+    setUserOptions(userListRef.current.map((item) => item.name))
   }
 
   /** 读取说话人列表 */
@@ -340,6 +340,8 @@ export const SayTool = (): JSX.Element => {
     const keyword = value.trim()
     if (!keyword) {
       updateUserOptions(speakerNames)
+      setSuggestionsOpen(true)
+      setActiveSuggestionIndex(-1)
       return
     }
 
@@ -354,7 +356,9 @@ export const SayTool = (): JSX.Element => {
         return initials.some((initial) => initial.toLowerCase() === letter)
       })
     })
-    setUserOptions(matched.map((item) => ({ label: item.name, value: item.name })))
+    setUserOptions(matched.map((item) => item.name))
+    setSuggestionsOpen(true)
+    setActiveSuggestionIndex(-1)
   }
 
   /** 生成预览文本；未选择说话人时只输出带标记的台词，不显示说话人 */
@@ -398,18 +402,15 @@ export const SayTool = (): JSX.Element => {
       message.warning('设定库/角色库人物不能删除')
       return
     }
-    core.modal.confirm({
-      title: '提示',
-      content: '确定删除该说话人吗？',
-      okText: '删除',
-      okButtonProps: { danger: true },
-      cancelText: '取消',
-      onOk: () => {
-        applySaveData({ names: saveData.names.filter((item) => item !== name) })
-        if (currentUser === name) setCurrentUser('')
-        message.success('删除成功')
-      }
-    })
+    setDeleteTarget(name)
+  }
+
+  function confirmDeleteName(): void {
+    if (!deleteTarget) return
+    applySaveData({ names: saveData.names.filter((item) => item !== deleteTarget) })
+    if (currentUser === deleteTarget) setCurrentUser('')
+    message.success('删除成功')
+    setDeleteTarget(null)
   }
 
   /** 重命名说话人；返回 false 让子组件保持编辑态 */
@@ -503,118 +504,197 @@ export const SayTool = (): JSX.Element => {
   }
 
   return (
-    <div className='h-full flex gap-4 p-4 pt-0 box-border overflow-hidden'>
+    <div className="box-border flex h-full gap-4 overflow-hidden p-4 pt-0">
       {/* 左侧：输入、预览与 AI 台词 */}
-      <div className='flex-1 min-w-0 flex flex-col gap-3 overflow-auto pr-1'>
-        <div className='grid grid-cols-2 gap-3'>
-          <AutoComplete
-            options={userOptions}
-            className='w-full'
-            onSelect={(value: string) => setCurrentUser(value)}
-            onSearch={handleSearch}
-            onFocus={() => updateUserOptions(speakerNames)}
-            onChange={(value: string) => setCurrentUser(value)}
-            placeholder='输入一个说话人'
-            value={currentUser}
-          />
-          <Select
+      <div className="flex min-w-0 flex-1 flex-col gap-3 overflow-auto pr-1">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="relative">
+            <input
+              className="input input-sm w-full"
+              aria-label="说话人"
+              aria-autocomplete="list"
+              aria-controls="say-tool-speaker-options"
+              aria-activedescendant={
+                suggestionsOpen && activeSuggestionIndex >= 0
+                  ? `say-tool-speaker-option-${activeSuggestionIndex}`
+                  : undefined
+              }
+              aria-expanded={suggestionsOpen && userOptions.length > 0}
+              placeholder="输入一个说话人"
+              value={currentUser}
+              onChange={(event) => {
+                setCurrentUser(event.target.value)
+                handleSearch(event.target.value)
+              }}
+              onFocus={() => {
+                updateUserOptions(speakerNames)
+                setSuggestionsOpen(true)
+                setActiveSuggestionIndex(-1)
+              }}
+              onKeyDown={(event) => {
+                if (!userOptions.length) return
+                if (event.key === 'ArrowDown') {
+                  event.preventDefault()
+                  setSuggestionsOpen(true)
+                  setActiveSuggestionIndex((index) => (index + 1) % userOptions.length)
+                } else if (event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  setSuggestionsOpen(true)
+                  setActiveSuggestionIndex((index) =>
+                    index <= 0 ? userOptions.length - 1 : index - 1
+                  )
+                } else if (event.key === 'Enter' && suggestionsOpen) {
+                  const name = userOptions[activeSuggestionIndex]
+                  if (!name) return
+                  event.preventDefault()
+                  setCurrentUser(name)
+                  setSuggestionsOpen(false)
+                  setActiveSuggestionIndex(-1)
+                } else if (event.key === 'Escape') {
+                  setSuggestionsOpen(false)
+                  setActiveSuggestionIndex(-1)
+                }
+              }}
+              onBlur={() => setSuggestionsOpen(false)}
+            />
+            {suggestionsOpen && userOptions.length > 0 && (
+              <ul
+                id="say-tool-speaker-options"
+                role="listbox"
+                className="absolute z-20 mt-1 max-h-56 w-full overflow-auto rounded-box border border-ai-border bg-base-100 p-1 shadow"
+              >
+                {userOptions.map((name, index) => (
+                  <li
+                    key={name}
+                    id={`say-tool-speaker-option-${index}`}
+                    role="option"
+                    aria-selected={activeSuggestionIndex === index}
+                    className={`cursor-pointer rounded px-2 py-1.5 text-sm ${
+                      activeSuggestionIndex === index ? 'bg-base-200' : ''
+                    }`}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => {
+                      setCurrentUser(name)
+                      setSuggestionsOpen(false)
+                      setActiveSuggestionIndex(-1)
+                    }}
+                  >
+                    {name}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <select
+            className="select select-sm w-full"
+            aria-label="引号样式"
             value={currentTag}
-            className='w-full'
-            placeholder='请选择标记'
-            optionFilterProp='label'
-            onChange={(value: string) => setCurrentTag(value)}
-            options={QUOTE_TAG_OPTIONS}
-          />
+            onChange={(event) => setCurrentTag(event.target.value)}
+          >
+            {QUOTE_TAG_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
         </div>
 
-        <TextArea
+        <textarea
+          className="textarea textarea-sm w-full"
+          aria-label="台词内容"
           rows={4}
           value={talk}
           onChange={(e) => setTalk(e.target.value)}
-          placeholder='输入台词内容'
-          showCount
+          placeholder="输入台词内容"
         />
+        <div className="-mt-2 text-right text-xs text-ai-muted">{talk.length} 字</div>
 
         {/* 组合结果预览 */}
-        <div className='rounded bg-gray-100 p-4 text-sm text-gray-700 break-all'>
+        <div className="break-all rounded bg-ai-surface-muted p-4 text-sm text-ai-text-strong">
           {renderResult()}
         </div>
 
-        <div className='flex items-center justify-end gap-2'>
-          <Button icon={<RobotOutlined />} onClick={() => setAiOpen((value) => !value)}>
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" className="btn btn-sm" onClick={() => setAiOpen((value) => !value)}>
+            <span className="mdi mdi-robot-outline" aria-hidden="true" />
             AI 台词
-          </Button>
-          <Button onClick={handleCopy}>复制</Button>
-          <Button type='primary' onClick={handleSend}>
+          </button>
+          <button type="button" className="btn btn-sm" onClick={handleCopy}>
+            复制
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={handleSend}>
             发送
-          </Button>
+          </button>
         </div>
 
         {/* AI 台词面板 */}
         {aiOpen && (
-          <div className='space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3'>
-            <Input
-              size='small'
-              placeholder='情境或语气（可选，如：久别重逢、压低声线）'
+          <div className="space-y-2 rounded-md border border-ai-border bg-ai-surface-muted p-3">
+            <input
+              className="input input-sm w-full"
+              aria-label="台词情境或语气"
+              placeholder="情境或语气（可选，如：久别重逢、压低声线）"
               value={aiScene}
               onChange={(e) => setAiScene(e.target.value)}
-              allowClear
             />
-            <div className='flex items-center gap-2'>
-              <Select
-                size='small'
+            <div className="flex items-center gap-2">
+              <select
+                className="select select-sm w-24"
+                aria-label="生成句数"
                 value={aiCount}
-                options={[
-                  { label: '1 句', value: 1 },
-                  { label: '3 句', value: 3 }
-                ]}
-                onChange={(value) => setAiCount(value === 3 ? 3 : 1)}
-                className='w-24'
-              />
-              <Button
-                size='small'
-                type='primary'
-                icon={<RobotOutlined />}
-                loading={streaming}
+                onChange={(event) => setAiCount(event.target.value === '3' ? 3 : 1)}
+              >
+                <option value={1}>1 句</option>
+                <option value={3}>3 句</option>
+              </select>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                disabled={streaming}
                 onClick={() => void handleAIGenerate()}
               >
+                {streaming ? (
+                  <span className="loading loading-spinner loading-xs" />
+                ) : (
+                  <span className="mdi mdi-robot-outline" aria-hidden="true" />
+                )}
                 生成台词
-              </Button>
+              </button>
               {streaming && (
-                <Button size='small' onClick={cancel}>
+                <button type="button" className="btn btn-sm" onClick={cancel}>
                   取消
-                </Button>
+                </button>
               )}
-              <span className='text-xs text-gray-400'>使用已配置的 AI 模型</span>
+              <span className="text-xs text-ai-muted">使用已配置的 AI 模型</span>
             </div>
 
             {/* 流式预览 */}
             {(streaming || streamText) && (
-              <pre className='max-h-28 overflow-auto whitespace-pre-wrap rounded bg-white p-2 text-xs text-gray-600'>
+              <pre className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-ai-surface p-2 text-xs text-ai-muted">
                 {streamText || '正在生成…'}
               </pre>
             )}
 
             {/* 候选台词：点击填入输入框 */}
             {aiLines.length > 0 && (
-              <div className='space-y-1'>
-                <div className='flex items-center justify-between'>
-                  <span className='text-xs text-gray-500'>候选台词（点击填入）</span>
-                  <Button
-                    type='link'
-                    size='small'
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-ai-muted">候选台词（点击填入）</span>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
                     onClick={() => {
                       setTalk(aiLines.join('\n'))
                       message.success('已填入全部台词')
                     }}
                   >
                     全部填入
-                  </Button>
+                  </button>
                 </div>
                 {aiLines.map((line, index) => (
                   <div
                     key={`${line}-${index}`}
-                    className='cursor-pointer rounded bg-white px-2 py-1 text-sm hover:bg-blue-50'
+                    className="cursor-pointer rounded bg-ai-surface px-2 py-1 text-sm hover:bg-base-200"
                     onClick={() => {
                       setTalk(line)
                       message.success('已填入台词')
@@ -630,7 +710,7 @@ export const SayTool = (): JSX.Element => {
       </div>
 
       {/* 右侧：说话人管理 */}
-      <div className='w-[320px] shrink-0 overflow-hidden border-l border-gray-200 pl-4'>
+      <div className="w-[320px] shrink-0 overflow-hidden border-l border-ai-border pl-4">
         <NameHandlePaneComponent
           speakers={speakerItems}
           onAddName={handleAddName}
@@ -639,6 +719,23 @@ export const SayTool = (): JSX.Element => {
           onRenameName={handleRenameName}
         />
       </div>
+      <ModalDialog
+        open={deleteTarget !== null}
+        title="提示"
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setDeleteTarget(null)}>
+              取消
+            </button>
+            <button type="button" className="btn btn-error btn-sm" onClick={confirmDeleteName}>
+              删除
+            </button>
+          </>
+        }
+      >
+        <p>确定删除该说话人吗？</p>
+      </ModalDialog>
     </div>
   )
 }

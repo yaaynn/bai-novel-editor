@@ -1,6 +1,7 @@
 import { JSX, useEffect, useState } from 'react'
-import { Button, Checkbox, InputNumber, Select, Space, Tabs, Tag, message } from 'antd'
-import { CopyOutlined, SendOutlined } from '@ant-design/icons'
+import { message } from '../../components/notifications'
+import Icon from '@mdi/react'
+import { mdiContentCopy, mdiSend } from '@mdi/js'
 import { insertIntoActiveEditor } from '../../editor/active-editor'
 import { LocalStorageKeys } from '../../utils/LocalStorageKeys'
 
@@ -39,6 +40,50 @@ const DEFAULT_SETTINGS: RandomSettings = {
 interface RandomResult {
   label: string
   text: string
+}
+
+function NumberField({
+  label,
+  value,
+  fallback,
+  min,
+  max,
+  disabled,
+  onChange
+}: {
+  label: string
+  value: number
+  fallback: number
+  min?: number
+  max?: number
+  disabled?: boolean
+  onChange: (value: number) => void
+}): JSX.Element {
+  return (
+    <label className='block'>
+      <span className='mb-1 block text-xs text-base-content/60'>{label}</span>
+      <input
+        type='number'
+        className='input input-sm w-full'
+        defaultValue={value}
+        min={min}
+        max={max}
+        step={1}
+        disabled={disabled}
+        onChange={(event) => {
+          const number = event.currentTarget.valueAsNumber
+          onChange(Number.isNaN(number) ? fallback : number)
+        }}
+        onBlur={(event) => {
+          const number = event.currentTarget.valueAsNumber
+          const rounded = Number.isNaN(number) ? fallback : Math.round(number)
+          const clamped = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, rounded))
+          event.currentTarget.value = String(clamped)
+          onChange(clamped)
+        }}
+      />
+    </label>
+  )
 }
 
 /** 把未知值收敛为指定范围内的整数 */
@@ -135,6 +180,7 @@ export const RandomTool = (): JSX.Element => {
 
   // 最近一次结果（不持久化）
   const [result, setResult] = useState<RandomResult | null>(null)
+  const [activeTab, setActiveTab] = useState<'number' | 'list' | 'dice'>('number')
 
   // 设置变化时写入本地存储，下次打开沿用
   useEffect(() => {
@@ -297,158 +343,171 @@ export const RandomTool = (): JSX.Element => {
 
   return (
     <div className='h-full overflow-auto p-3'>
-      <Tabs
-        size='small'
-        items={[
-          {
-            key: 'number',
-            label: '数字',
-            children: (
-              <div className='space-y-2'>
-                <div className='grid grid-cols-3 gap-2'>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>最小值</div>
-                    <InputNumber
-                      style={{ width: '100%' }}
-                      precision={0}
-                      value={min}
-                      onChange={(value) => setMin(value ?? 0)}
-                    />
-                  </div>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>最大值</div>
-                    <InputNumber
-                      style={{ width: '100%' }}
-                      precision={0}
-                      value={max}
-                      onChange={(value) => setMax(value ?? 0)}
-                    />
-                  </div>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>个数</div>
-                    <InputNumber
-                      style={{ width: '100%' }}
-                      min={1}
-                      max={20}
-                      precision={0}
-                      value={count}
-                      onChange={(value) => setCount(value ?? 1)}
-                    />
-                  </div>
-                </div>
-                <div className='flex items-center justify-between'>
-                  <Checkbox checked={unique} onChange={(e) => setUnique(e.target.checked)}>
-                    结果不重复
-                  </Checkbox>
-                  <Button type='primary' size='small' onClick={generateNumbers}>
-                    生成数字
-                  </Button>
-                </div>
-              </div>
-            )
-          },
-          {
-            key: 'list',
-            label: '列表',
-            children: (
-              <div className='space-y-2'>
-                <textarea
-                  className='h-24 w-full resize-y rounded border border-gray-300 p-2 text-sm outline-none focus:border-blue-400'
-                  placeholder={'每行一个候选，例如：\n林晚\n青云山\n青霜剑'}
-                  value={listText}
-                  onChange={(e) => setListText(e.target.value)}
+      <div role='tablist' aria-label='随机工具' className='tabs tabs-border mb-3'>
+        {(
+          [
+            { key: 'number', label: '数字' },
+            { key: 'list', label: '列表' },
+            { key: 'dice', label: '骰子/硬币' }
+          ] as const
+        ).map((tab, index, tabs) => (
+          <button
+            key={tab.key}
+            type='button'
+            role='tab'
+            className={`tab ${activeTab === tab.key ? 'tab-active' : ''}`}
+            aria-selected={activeTab === tab.key}
+            tabIndex={activeTab === tab.key ? 0 : -1}
+            onClick={() => setActiveTab(tab.key)}
+            onKeyDown={(event) => {
+              if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+              event.preventDefault()
+              const next =
+                (index + (event.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length
+              setActiveTab(tabs[next].key)
+              event.currentTarget.parentElement
+                ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+                [next]?.focus()
+            }}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+      <div role='tabpanel'>
+        {activeTab === 'number' && (
+          <div className='space-y-2'>
+            <div className='grid grid-cols-3 gap-2'>
+              <NumberField label='最小值' value={min} fallback={0} onChange={setMin} />
+              <NumberField label='最大值' value={max} fallback={0} onChange={setMax} />
+              <NumberField
+                label='个数'
+                value={count}
+                fallback={1}
+                min={1}
+                max={20}
+                onChange={setCount}
+              />
+            </div>
+            <div className='flex items-center justify-between'>
+              <label className='flex items-center gap-2 text-sm'>
+                <input
+                  type='checkbox'
+                  className='checkbox checkbox-sm'
+                  checked={unique}
+                  onChange={(e) => setUnique(e.target.checked)}
                 />
-                <div className='grid grid-cols-2 gap-2'>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>抽取个数</div>
-                    <InputNumber
-                      style={{ width: '100%' }}
-                      min={1}
-                      max={100}
-                      precision={0}
-                      value={listCount}
-                      disabled={listShuffle}
-                      onChange={(value) => setListCount(value ?? 1)}
-                    />
-                  </div>
-                  <div className='flex flex-col justify-end gap-1'>
-                    <Checkbox
-                      checked={listUnique}
-                      disabled={listShuffle}
-                      onChange={(e) => setListUnique(e.target.checked)}
-                    >
-                      不重复
-                    </Checkbox>
-                    <Checkbox checked={listShuffle} onChange={(e) => setListShuffle(e.target.checked)}>
-                      打乱完整顺序
-                    </Checkbox>
-                  </div>
-                </div>
-                <div className='flex items-center justify-between'>
-                  <Tag color='default'>按行识别条目</Tag>
-                  <Button type='primary' size='small' onClick={generateList}>
-                    {listShuffle ? '洗牌' : '抽取'}
-                  </Button>
-                </div>
+                结果不重复
+              </label>
+              <button type='button' className='btn btn-primary btn-sm' onClick={generateNumbers}>
+                生成数字
+              </button>
+            </div>
+          </div>
+        )}
+        {activeTab === 'list' && (
+          <div className='space-y-2'>
+            <textarea
+              className='textarea textarea-bordered h-24 w-full resize-y text-sm'
+              placeholder={'每行一个候选，例如：\n林晚\n青云山\n青霜剑'}
+              value={listText}
+              onChange={(e) => setListText(e.target.value)}
+            />
+            <div className='grid grid-cols-2 gap-2'>
+              <NumberField
+                label='抽取个数'
+                value={listCount}
+                fallback={1}
+                min={1}
+                max={100}
+                disabled={listShuffle}
+                onChange={setListCount}
+              />
+              <div className='flex flex-col justify-end gap-1'>
+                <label className='flex items-center gap-2 text-sm'>
+                  <input
+                    type='checkbox'
+                    className='checkbox checkbox-sm'
+                    checked={listUnique}
+                    disabled={listShuffle}
+                    onChange={(e) => setListUnique(e.target.checked)}
+                  />
+                  不重复
+                </label>
+                <label className='flex items-center gap-2 text-sm'>
+                  <input
+                    type='checkbox'
+                    className='checkbox checkbox-sm'
+                    checked={listShuffle}
+                    onChange={(e) => setListShuffle(e.target.checked)}
+                  />
+                  打乱完整顺序
+                </label>
               </div>
-            )
-          },
-          {
-            key: 'dice',
-            label: '骰子/硬币',
-            children: (
-              <div className='space-y-3'>
-                <div className='grid grid-cols-2 gap-2'>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>骰子面数</div>
-                    <Select
-                      style={{ width: '100%' }}
-                      value={diceSides}
-                      onChange={(value) => setDiceSides(value)}
-                      options={DICE_SIDES.map((sides) => ({ value: sides, label: `d${sides}` }))}
-                    />
-                  </div>
-                  <div>
-                    <div className='mb-1 text-xs text-gray-500'>数量</div>
-                    <InputNumber
-                      style={{ width: '100%' }}
-                      min={1}
-                      max={10}
-                      precision={0}
-                      value={diceCount}
-                      onChange={(value) => setDiceCount(value ?? 1)}
-                    />
-                  </div>
-                </div>
-                <div className='flex items-center gap-2'>
-                  <Button type='primary' size='small' onClick={rollDice}>
-                    掷骰子
-                  </Button>
-                  <Button size='small' onClick={flipCoin}>
-                    抛硬币
-                  </Button>
-                </div>
-              </div>
-            )
-          }
-        ]}
-      />
+            </div>
+            <div className='flex items-center justify-between'>
+              <span className='badge badge-sm'>按行识别条目</span>
+              <button type='button' className='btn btn-primary btn-sm' onClick={generateList}>
+                {listShuffle ? '洗牌' : '抽取'}
+              </button>
+            </div>
+          </div>
+        )}
+        {activeTab === 'dice' && (
+          <div className='space-y-3'>
+            <div className='grid grid-cols-2 gap-2'>
+              <label className='block'>
+                <span className='mb-1 block text-xs text-base-content/60'>骰子面数</span>
+                <select
+                  className='select select-sm w-full'
+                  value={diceSides}
+                  onChange={(event) => setDiceSides(Number(event.target.value))}
+                >
+                  {DICE_SIDES.map((sides) => (
+                    <option key={sides} value={sides}>
+                      d{sides}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <NumberField
+                label='数量'
+                value={diceCount}
+                fallback={1}
+                min={1}
+                max={10}
+                onChange={setDiceCount}
+              />
+            </div>
+            <div className='flex items-center gap-2'>
+              <button type='button' className='btn btn-primary btn-sm' onClick={rollDice}>
+                掷骰子
+              </button>
+              <button type='button' className='btn btn-sm' onClick={flipCoin}>
+                抛硬币
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* 结果区：复制或发送到当前小说章节 */}
       {result && (
-        <div className='mt-3 rounded-md border border-gray-200 bg-gray-50 p-2'>
+        <div className='mt-3 rounded-md border border-base-300 bg-base-200 p-2'>
           <div className='mb-1 flex items-center justify-between gap-2'>
-            <span className='truncate text-xs text-gray-500'>{result.label}</span>
-            <Space size={2}>
-              <Button type='text' size='small' icon={<CopyOutlined />} onClick={handleCopy}>
+            <span className='truncate text-xs text-base-content/60'>{result.label}</span>
+            <div className='flex gap-0.5'>
+              <button type='button' className='btn btn-ghost btn-sm' onClick={handleCopy}>
+                <Icon path={mdiContentCopy} size={0.7} aria-hidden />
                 复制
-              </Button>
-              <Button type='text' size='small' icon={<SendOutlined />} onClick={handleSend}>
+              </button>
+              <button type='button' className='btn btn-ghost btn-sm' onClick={handleSend}>
+                <Icon path={mdiSend} size={0.7} aria-hidden />
                 发送
-              </Button>
-            </Space>
+              </button>
+            </div>
           </div>
-          <div className='max-h-24 overflow-auto whitespace-pre-wrap break-all text-sm text-gray-800'>
+          <div className='max-h-24 overflow-auto whitespace-pre-wrap break-all text-sm text-base-content'>
             {result.text}
           </div>
         </div>

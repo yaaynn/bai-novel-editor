@@ -1,13 +1,7 @@
 import { memo, type JSX } from 'react'
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react'
-import {
-  CameraOutlined,
-  TagsOutlined,
-  TeamOutlined,
-  ThunderboltOutlined,
-  ToolOutlined,
-  UserOutlined
-} from '@ant-design/icons'
+import Icon from '@mdi/react'
+import { mdiAccountOutline, mdiCameraOutline, mdiTools, mdiLightningBoltOutline, mdiAccountGroupOutline, mdiTagMultipleOutline } from '@mdi/js'
 import type { LoreIconKey } from '../../../../utils/lore'
 
 /** 关系图节点的业务数据 */
@@ -31,12 +25,12 @@ export type RelationFlowNode = Node<RelationNodeData, 'relation'>
 
 /** 类型图标映射：与设定库保持一致 */
 const TYPE_ICONS: Record<LoreIconKey, JSX.Element> = {
-  user: <UserOutlined />,
-  camera: <CameraOutlined />,
-  tool: <ToolOutlined />,
-  thunderbolt: <ThunderboltOutlined />,
-  team: <TeamOutlined />,
-  tag: <TagsOutlined />
+  user: <Icon path={mdiAccountOutline} size={0.7} aria-hidden />,
+  camera: <Icon path={mdiCameraOutline} size={0.7} aria-hidden />,
+  tool: <Icon path={mdiTools} size={0.7} aria-hidden />,
+  thunderbolt: <Icon path={mdiLightningBoltOutline} size={0.7} aria-hidden />,
+  team: <Icon path={mdiAccountGroupOutline} size={0.7} aria-hidden />,
+  tag: <Icon path={mdiTagMultipleOutline} size={0.7} aria-hidden />
 }
 
 /**
@@ -50,7 +44,7 @@ export const RelationsNodeView = memo(({ data, selected }: NodeProps<RelationFlo
   return (
     <div
       title={aliases.length > 0 ? `别名：${aliases.join('、')}` : undefined}
-      className='relation-node relative w-[180px] rounded-lg border bg-white shadow-sm transition-shadow'
+      className='relation-node relative w-[180px] rounded-lg border bg-base-100 shadow-sm transition-shadow'
       style={{
         borderColor,
         borderStyle: missing ? 'dashed' : 'solid',
@@ -102,7 +96,7 @@ export const RelationsNodeView = memo(({ data, selected }: NodeProps<RelationFlo
         <span className='shrink-0 text-base' style={{ color: typeColor }}>
           {TYPE_ICONS[iconKey] ?? TYPE_ICONS.tag}
         </span>
-        <span className={`min-w-0 flex-1 truncate text-sm ${missing ? 'text-gray-400' : 'font-medium text-gray-800'}`}>
+        <span className={`min-w-0 flex-1 truncate text-sm ${missing ? 'text-base-content/50' : 'font-medium text-base-content'}`}>
           {name}
         </span>
       </div>

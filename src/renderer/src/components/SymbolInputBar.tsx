@@ -1,6 +1,8 @@
-import { JSX, useState } from 'react'
-import { Button, Input, Modal, Popover, message } from 'antd'
-import { EditOutlined } from '@ant-design/icons'
+import { JSX, useEffect, useRef, useState } from 'react'
+import Icon from '@mdi/react'
+import { mdiPencilOutline } from '@mdi/js'
+import { message } from './notifications'
+import { ModalDialog } from './ModalDialog'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 
 interface SymbolInputBarProps {
@@ -111,7 +113,27 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
   const [symbols, setSymbols] = useState<string[]>(loadSymbols)
   // 编辑弹层：每行一个符号
   const [editOpen, setEditOpen] = useState(false)
+  const [restoreOpen, setRestoreOpen] = useState(false)
   const [draft, setDraft] = useState('')
+  const editorRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!editOpen || restoreOpen) return
+    const handlePointerDown = (event: PointerEvent): void => {
+      if (event.target instanceof Node && !editorRef.current?.contains(event.target)) {
+        setEditOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setEditOpen(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [editOpen, restoreOpen])
 
   /** 打开编辑层时把当前符号填入文本框 */
   const handleOpenChange = (open: boolean): void => {
@@ -141,40 +163,35 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
 
   /** 恢复默认符号：覆盖当前自定义列表 */
   const handleRestoreDefault = (): void => {
-    Modal.confirm({
-      title: '恢复默认符号',
-      content: '当前自定义符号将被覆盖，确定恢复默认吗？',
-      okText: '恢复',
-      cancelText: '取消',
-      onOk: () => {
-        const defaults = [...DEFAULT_SYMBOLS]
-        setSymbols(defaults)
-        persistSymbols(defaults)
-        setDraft(defaults.join('\n'))
-        setEditOpen(false)
-        message.success('已恢复默认符号')
-      }
-    })
+    const defaults = [...DEFAULT_SYMBOLS]
+    setSymbols(defaults)
+    persistSymbols(defaults)
+    setDraft(defaults.join('\n'))
+    setRestoreOpen(false)
+    setEditOpen(false)
+    message.success('已恢复默认符号')
   }
 
   const editor = (
-    <div className='w-72'>
+    <div className='absolute bottom-full right-0 z-30 mb-2 w-72 rounded-lg border border-base-300 bg-base-100 p-3 shadow-lg'>
       <div className='mb-1 text-xs text-base-content/60'>
         每行一个符号，最多 {MAX_SYMBOLS} 个
       </div>
-      <Input.TextArea
+      <textarea
+        aria-label='快捷符号列表'
+        className='textarea textarea-sm w-full'
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        autoSize={{ minRows: 8, maxRows: 12 }}
+        rows={8}
         placeholder={'，\n。\n……'}
       />
       <div className='mt-2 flex justify-end gap-2'>
-        <Button size='small' onClick={handleRestoreDefault}>
+        <button type='button' className='btn btn-sm' onClick={() => setRestoreOpen(true)}>
           恢复默认
-        </Button>
-        <Button size='small' type='primary' onClick={handleSave}>
+        </button>
+        <button type='button' className='btn btn-primary btn-sm' aria-label='保存符号' onClick={handleSave}>
           保存
-        </Button>
+        </button>
       </div>
     </div>
   )
@@ -196,17 +213,32 @@ export const SymbolInputBar = (props: SymbolInputBarProps): JSX.Element => {
         ))}
       </div>
 
-      <Popover
-        content={editor}
-        trigger='click'
-        open={editOpen}
-        onOpenChange={handleOpenChange}
-        placement='topRight'
-      >
-        <Button size='small' type='text' icon={<EditOutlined />} className='shrink-0 text-base-content/60'>
+      <div ref={editorRef} className='relative shrink-0'>
+        {editOpen && editor}
+        <button
+          type='button'
+          className='btn btn-ghost btn-sm text-base-content/60'
+          aria-label='编辑快捷符号'
+          aria-expanded={editOpen}
+          onClick={() => handleOpenChange(!editOpen)}
+        >
+          <Icon path={mdiPencilOutline} size={0.65} aria-hidden />
           编辑
-        </Button>
-      </Popover>
+        </button>
+        <ModalDialog
+          open={restoreOpen}
+          title='恢复默认符号'
+          onClose={() => setRestoreOpen(false)}
+          footer={
+            <div className='flex justify-end gap-2'>
+              <button type='button' className='btn btn-sm' onClick={() => setRestoreOpen(false)}>取消</button>
+              <button type='button' className='btn btn-primary btn-sm' onClick={handleRestoreDefault}>恢复</button>
+            </div>
+          }
+        >
+          当前自定义符号将被覆盖，确定恢复默认吗？
+        </ModalDialog>
+      </div>
     </div>
   )
 }

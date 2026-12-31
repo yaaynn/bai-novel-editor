@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react'
-import { Button, Checkbox, Input, Modal, Select, Spin, Tag, message } from 'antd'
-import { RobotOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import { useLore } from '../providers/LoreProvider'
 import type { LoreEntity, LoreType } from '../../../utils/lore'
 import type { LoreAISettings } from '../../../utils/lore-ai'
@@ -31,8 +31,8 @@ export const LoreCompleteModal = ({
 
   // 当前补全任务的默认配置；未选择时回退第一套（与主进程一致），本地服务可以没有密钥
   const activeProfile = settings
-    ? settings.profiles.find((profile) => profile.id === settings.defaults.complete) ??
-      settings.profiles[0]
+    ? (settings.profiles.find((profile) => profile.id === settings.defaults.complete) ??
+      settings.profiles[0])
     : undefined
   const configured = Boolean(activeProfile)
   // 补全状态与建议内容
@@ -133,11 +133,8 @@ export const LoreCompleteModal = ({
       }
     }
 
-    const mergedAliases = applyAliases
-      ? [...entity.aliases, ...addedAliases]
-      : entity.aliases
-    const nextSummary =
-      applySummary && summary.trim() ? summary.trim() : entity.summary
+    const mergedAliases = applyAliases ? [...entity.aliases, ...addedAliases] : entity.aliases
+    const nextSummary = applySummary && summary.trim() ? summary.trim() : entity.summary
     const nextDescription =
       applyDescription && description.trim() ? description.trim() : entity.description
 
@@ -173,133 +170,152 @@ export const LoreCompleteModal = ({
   }
 
   return (
-    <Modal
+    <ModalDialog
       open
       width={680}
-      title={
-        <span className='flex items-center gap-2'>
-          <RobotOutlined />
-          AI 补全设定
-        </span>
+      title="AI 补全设定"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={!hasCompleted}
+            onClick={handleApply}
+          >
+            应用选中
+          </button>
+        </>
       }
-      onCancel={onClose}
-      footer={[
-        <Button key='cancel' onClick={onClose}>
-          取消
-        </Button>,
-        <Button key='apply' type='primary' disabled={!hasCompleted} onClick={handleApply}>
-          应用选中
-        </Button>
-      ]}
     >
-      <div className='space-y-4'>
+      <div className="space-y-4">
         {/* 当前条目信息 */}
-        <div className='rounded-md bg-gray-50 px-3 py-2'>
-          <div className='flex items-center gap-2'>
-            <span className='text-sm font-medium text-gray-800'>{entity.name}</span>
-            <Tag color={entity.color || type.color}>{type.label}</Tag>
+        <div className="rounded-md bg-ai-surface-muted px-3 py-2">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium text-ai-text-strong">{entity.name}</span>
+            <span
+              className="badge badge-sm"
+              style={{ backgroundColor: entity.color || type.color, color: '#fff' }}
+            >
+              {type.label}
+            </span>
           </div>
-          <div className='mt-1 text-xs text-gray-400'>
-            当前：别名 {entity.aliases.length} 个 · 简介{entity.summary ? '已填写' : '为空'} ·
-            详情{entity.description ? '已填写' : '为空'}
+          <div className="mt-1 text-xs text-ai-muted">
+            当前：别名 {entity.aliases.length} 个 · 简介{entity.summary ? '已填写' : '为空'} · 详情
+            {entity.description ? '已填写' : '为空'}
           </div>
         </div>
 
         {/* 共用 AI 服务设置 */}
-        <LoreAISettingsPanel task='complete' onSettingsChange={setSettings} />
+        <LoreAISettingsPanel task="complete" onSettingsChange={setSettings} />
 
         {/* 补全操作 */}
-        <div className='flex items-center justify-between gap-3'>
-          <div className='text-xs text-gray-400'>补全结果需人工确认后才会写入设定库</div>
-          <Button
-            type='primary'
-            icon={<ThunderboltOutlined />}
+        <div className="flex items-center justify-between gap-3">
+          <div className="text-xs text-ai-muted">补全结果需人工确认后才会写入设定库</div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
             onClick={() => void handleComplete()}
-            loading={completing}
             disabled={!configured || completing}
           >
+            {completing ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <span className="mdi mdi-lightning-bolt" aria-hidden="true" />
+            )}
             {hasCompleted ? '重新补全' : '开始补全'}
-          </Button>
+          </button>
         </div>
-        {!configured && (
-          <div className='text-xs text-orange-500'>
-            请先添加并保存 AI 服务配置
-          </div>
-        )}
+        {!configured && <div className="text-xs text-orange-500">请先添加并保存 AI 服务配置</div>}
 
         {/* 补全结果审核 */}
         {completing ? (
-          <div className='flex flex-col items-center justify-center gap-3 py-8'>
-            <Spin />
-            <div className='text-xs text-gray-400'>正在补全设定，请稍候…</div>
+          <div className="flex flex-col items-center justify-center gap-3 py-8">
+            <span className="loading loading-spinner loading-md" />
+            <div className="text-xs text-ai-muted">正在补全设定，请稍候…</div>
           </div>
         ) : hasCompleted ? (
-          <div className='space-y-3'>
+          <div className="space-y-3">
             {/* 别名：与现有别名合并 */}
-            <div className='rounded-md border border-gray-200 p-3 space-y-2'>
-              <Checkbox
-                checked={applyAliases}
-                onChange={(event) => setApplyAliases(event.target.checked)}
-              >
+            <div className="space-y-2 rounded-md border border-ai-border p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={applyAliases}
+                  onChange={(event) => setApplyAliases(event.target.checked)}
+                />
                 合并别名（当前 {entity.aliases.length} 个）
-              </Checkbox>
-              <Select
-                mode='tags'
-                className='w-full'
-                placeholder='输入后回车添加别名'
-                tokenSeparators={[',', '，']}
-                value={aliases}
-                onChange={setAliases}
+              </label>
+              <input
+                className="input input-sm w-full"
+                aria-label="补全别名"
+                placeholder="输入别名，用逗号分隔"
+                value={aliases.join('，')}
+                onChange={(event) =>
+                  setAliases(event.target.value.split(/[、,，]/).map((alias) => alias.trim()))
+                }
               />
-              <div className='text-xs text-gray-400'>
+              <div className="text-xs text-ai-muted">
                 应用时与现有别名合并去重，不会删除现有别名。
               </div>
             </div>
 
             {/* 一句话简介 */}
-            <div className='rounded-md border border-gray-200 p-3 space-y-2'>
-              <Checkbox
-                checked={applySummary}
-                onChange={(event) => setApplySummary(event.target.checked)}
-              >
+            <div className="space-y-2 rounded-md border border-ai-border p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={applySummary}
+                  onChange={(event) => setApplySummary(event.target.checked)}
+                />
                 应用一句话简介
-              </Checkbox>
-              <Input.TextArea
+              </label>
+              <textarea
+                className="textarea textarea-sm w-full"
                 rows={2}
-                placeholder='一句话简介'
+                placeholder="一句话简介"
                 value={summary}
                 onChange={(event) => setSummary(event.target.value)}
               />
               {entity.summary && (
-                <div className='text-xs text-orange-500'>勾选后将替换现有简介</div>
+                <div className="text-xs text-orange-500">勾选后将替换现有简介</div>
               )}
             </div>
 
             {/* 详情 */}
-            <div className='rounded-md border border-gray-200 p-3 space-y-2'>
-              <Checkbox
-                checked={applyDescription}
-                onChange={(event) => setApplyDescription(event.target.checked)}
-              >
+            <div className="space-y-2 rounded-md border border-ai-border p-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={applyDescription}
+                  onChange={(event) => setApplyDescription(event.target.checked)}
+                />
                 应用详情
-              </Checkbox>
-              <Input.TextArea
+              </label>
+              <textarea
+                className="textarea textarea-sm w-full"
                 rows={6}
-                placeholder='详情（Markdown）'
+                placeholder="详情（Markdown）"
                 value={description}
                 onChange={(event) => setDescription(event.target.value)}
               />
               {entity.description && (
-                <div className='text-xs text-orange-500'>勾选后将替换现有详情</div>
+                <div className="text-xs text-orange-500">勾选后将替换现有详情</div>
               )}
             </div>
           </div>
         ) : (
-          <div className='rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-400'>
+          <div className="rounded-md bg-ai-surface-muted px-3 py-6 text-center text-xs text-ai-muted">
             配置服务后点击“开始补全”，AI 会根据现有信息补全别名、简介和详情
           </div>
         )}
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

@@ -1,5 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Input, Modal, Select, message } from 'antd'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import { useLore } from '../providers/LoreProvider'
 import { createLoreEntity, type LoreEntity } from '../../../utils/lore'
 
@@ -56,7 +57,10 @@ export const LoreQuickCreateModal = ({
 
   /** 校验并写入设定库；保存沿用 LoreProvider 的防抖写盘 */
   const handleCreate = (): void => {
-    if (!type) return
+    if (!type) {
+      message.warning('请先创建资料类型')
+      return
+    }
     const trimmedName = name.trim()
     if (!trimmedName) {
       message.warning('请填写资料名称')
@@ -80,35 +84,42 @@ export const LoreQuickCreateModal = ({
   }
 
   return (
-    <Modal
+    <ModalDialog
       open={open}
       title='创建资料'
-      okText='创建'
-      cancelText='取消'
       width={520}
-      destroyOnHidden
-      onOk={handleCreate}
-      onCancel={onClose}
+      onClose={onClose}
+      footer={
+        <div className='flex justify-end gap-2'>
+          <button type='button' className='btn btn-sm' onClick={onClose}>取消</button>
+          <button type='button' className='btn btn-primary btn-sm' onClick={handleCreate}>创建</button>
+        </div>
+      }
     >
       <div className='space-y-3 pt-1'>
-        <div className='space-y-1'>
-          <div className='text-xs text-gray-500'>类型</div>
-          <Select
-            className='w-full'
+        <label className='block space-y-1'>
+          <span className='block text-xs text-base-content/60'>类型</span>
+          <select
+            className='select select-sm w-full'
             value={typeKey}
-            onChange={(value: string) => setTypeKey(value)}
-            options={lore.types.map((item) => ({ value: item.key, label: item.label }))}
-          />
-        </div>
+            onChange={(event) => setTypeKey(event.target.value)}
+          >
+            {lore.types.length === 0 && <option value=''>暂无资料类型</option>}
+            {lore.types.map((item) => <option key={item.key} value={item.key}>{item.label}</option>)}
+          </select>
+        </label>
         <div className='space-y-1'>
-          <div className='text-xs text-gray-500'>名称</div>
-          <Input
-            value={name}
-            maxLength={40}
-            showCount
-            placeholder='资料名称'
-            onChange={(event) => setName(event.target.value)}
-          />
+          <label className='block space-y-1'>
+            <span className='block text-xs text-base-content/60'>名称</span>
+            <input
+              className='input input-sm w-full'
+              value={name}
+              maxLength={40}
+              placeholder='资料名称'
+              onChange={(event) => setName(event.target.value)}
+            />
+          </label>
+          <div className='text-right text-xs text-base-content/60'>{name.length} / 40</div>
           {duplicate && (
             <div className='text-xs text-amber-500'>
               已存在同名{type?.label ?? '资料'}，请修改名称
@@ -116,26 +127,30 @@ export const LoreQuickCreateModal = ({
           )}
         </div>
         <div className='space-y-1'>
-          <div className='text-xs text-gray-500'>简介</div>
-          <Input.TextArea
-            value={summary}
-            rows={2}
-            maxLength={200}
-            showCount
-            placeholder='悬停卡片展示的一句话简介'
-            onChange={(event) => setSummary(event.target.value)}
-          />
+          <label className='block space-y-1'>
+            <span className='block text-xs text-base-content/60'>简介</span>
+            <textarea
+              className='textarea textarea-sm w-full'
+              value={summary}
+              rows={2}
+              maxLength={200}
+              placeholder='悬停卡片展示的一句话简介'
+              onChange={(event) => setSummary(event.target.value)}
+            />
+          </label>
+          <div className='text-right text-xs text-base-content/60'>{summary.length} / 200</div>
         </div>
-        <div className='space-y-1'>
-          <div className='text-xs text-gray-500'>详情</div>
-          <Input.TextArea
+        <label className='block space-y-1'>
+          <span className='block text-xs text-base-content/60'>详情</span>
+          <textarea
+            className='textarea textarea-sm w-full'
             value={description}
             rows={5}
             placeholder='Markdown 详情，可继续编辑'
             onChange={(event) => setDescription(event.target.value)}
           />
-        </div>
+        </label>
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

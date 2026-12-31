@@ -1,24 +1,7 @@
 import { JSX, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Button, Drawer, Dropdown, Tooltip } from 'antd'
-import type { MenuProps } from 'antd'
-import {
-  BoldOutlined,
-  BookOutlined,
-  FolderOutlined,
-  ItalicOutlined,
-  OrderedListOutlined,
-  RedoOutlined,
-  RobotOutlined,
-  SaveOutlined,
-  StrikethroughOutlined,
-  UndoOutlined,
-  UnorderedListOutlined
-} from '@ant-design/icons'
+import { ModalDialog } from './ModalDialog'
 import type { VolumeInfo } from '../types/novel'
-import {
-  CodeMirrorNovelEditor,
-  type CodeMirrorNovelEditorHandle
-} from './CodeMirrorNovelEditor'
+import { CodeMirrorNovelEditor, type CodeMirrorNovelEditorHandle } from './CodeMirrorNovelEditor'
 import { createEditorBridge } from '../editor/editor-bridge'
 import { SymbolInputBar } from './SymbolInputBar'
 import { NovelOutlineAI } from './NovelOutlineAI'
@@ -45,15 +28,6 @@ const SAVE_DELAY = 500
 
 /** 保存状态：输入中或已保存 */
 type SaveStatus = 'typing' | 'saved'
-
-/** 标题菜单：复用编辑器提供的标题级别设置 */
-const headingMenu: MenuProps = {
-  items: [
-    { key: '1', label: '一级标题' },
-    { key: '2', label: '二级标题' },
-    { key: '3', label: '三级标题' }
-  ]
-}
 
 /**
  * 小说大纲抽屉：左侧切换总大纲/各卷大纲，右侧使用 Markdown 编辑器编辑。
@@ -230,160 +204,175 @@ export const NovelOutlineDrawer = (props: NovelOutlineDrawerProps): JSX.Element 
     : '记录全书主线、主题、主要人物与整体走向…'
 
   return (
-    <Drawer
+    <ModalDialog
       open={open}
       title={`大纲 · ${props.novelName}`}
       width={860}
       onClose={handleClose}
-      destroyOnHidden
-      styles={{ body: { padding: 16, overflow: 'hidden' } }}
+      boxClassName="flex h-[90vh] max-h-[90vh] flex-col overflow-hidden"
+      bodyClassName="min-h-0 flex-1 overflow-hidden"
     >
-      <div className='flex h-full min-h-0 gap-4'>
+      <div className="flex h-full min-h-0 gap-4">
         {/* 左侧大纲列表 */}
-        <aside className='flex w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-gray-100 pr-2'>
+        <aside className="flex w-48 shrink-0 flex-col gap-1 overflow-y-auto border-r border-ai-border pr-2">
           <button
-            type='button'
+            type="button"
             onClick={() => handleSelect(null)}
             className={`flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors ${
               selectedVolumeId === null
-                ? 'bg-cyan-50 font-medium text-cyan-700'
-                : 'text-gray-600 hover:bg-gray-50'
+                ? 'bg-primary/10 font-medium text-primary'
+                : 'text-ai-muted hover:bg-base-200'
             }`}
           >
-            <BookOutlined />
-            <span className='truncate'>总大纲</span>
+            <span className="mdi mdi-book-open-page-variant" aria-hidden="true" />
+            <span className="truncate">总大纲</span>
           </button>
 
           {volumes.map((volume) => (
             <button
               key={volume.id}
-              type='button'
+              type="button"
               onClick={() => handleSelect(volume.id)}
               className={`flex items-center gap-2 rounded-md px-3 py-2 text-left text-sm transition-colors ${
                 selectedVolumeId === volume.id
-                  ? 'bg-cyan-50 font-medium text-cyan-700'
-                  : 'text-gray-600 hover:bg-gray-50'
+                  ? 'bg-primary/10 font-medium text-primary'
+                  : 'text-ai-muted hover:bg-base-200'
               }`}
             >
-              <FolderOutlined className='shrink-0 text-yellow-500' />
-              <span className='truncate'>{volume.title}</span>
+              <span className="mdi mdi-folder-outline shrink-0 text-warning" aria-hidden="true" />
+              <span className="truncate">{volume.title}</span>
               {/* 有内容的卷显示一个轻量标记，方便区分 */}
               {volume.outline?.trim() ? (
-                <span className='ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-cyan-500' />
+                <span className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />
               ) : null}
             </button>
           ))}
 
           {volumes.length === 0 ? (
-            <div className='px-3 py-2 text-xs text-gray-400'>暂无卷，可先新建卷</div>
+            <div className="px-3 py-2 text-xs text-ai-muted">暂无卷，可先新建卷</div>
           ) : null}
         </aside>
 
         {/* 右侧编辑区 */}
-        <section className='flex min-w-0 flex-1 flex-col'>
-          <div className='mb-1 flex shrink-0 items-center justify-between gap-3'>
-            <div className='min-w-0 truncate text-sm font-medium text-gray-700'>
+        <section className="flex min-w-0 flex-1 flex-col">
+          <div className="mb-1 flex shrink-0 items-center justify-between gap-3">
+            <div className="min-w-0 truncate text-sm font-medium text-ai-text-strong">
               {selectedTitle}
             </div>
-            <div className='shrink-0 text-xs text-gray-400'>
+            <div className="shrink-0 text-xs text-ai-muted">
               {draft.length} 字 · {saveStatus === 'typing' ? '未保存' : '已保存'}
             </div>
           </div>
 
           {/* 编辑工具栏：保存、撤销重做、Markdown 格式、AI 大纲 */}
-          <div className='mb-2 flex shrink-0 flex-wrap items-center gap-1 border-b border-gray-100 pb-2'>
-            <Button
-              size='small'
-              icon={<SaveOutlined />}
+          <div className="mb-2 flex shrink-0 flex-wrap items-center gap-1 border-b border-ai-border pb-2">
+            <button
+              type="button"
+              className="btn btn-sm"
               disabled={saveStatus === 'saved'}
               onClick={flush}
             >
+              <span className="mdi mdi-content-save-outline" aria-hidden="true" />
               保存
-            </Button>
-            <span className='mx-1 h-4 w-px bg-gray-200' />
-            <Tooltip title='撤销'>
-              <Button
-                size='small'
-                type='text'
-                icon={<UndoOutlined />}
-                onClick={() => editorRef.current?.undo()}
-              />
-            </Tooltip>
-            <Tooltip title='重做'>
-              <Button
-                size='small'
-                type='text'
-                icon={<RedoOutlined />}
-                onClick={() => editorRef.current?.redo()}
-              />
-            </Tooltip>
-            <span className='mx-1 h-4 w-px bg-gray-200' />
-            <Tooltip title='粗体'>
-              <Button
-                size='small'
-                type='text'
-                icon={<BoldOutlined />}
-                onClick={() => editorRef.current?.wrapSelection('**', '**', '粗体')}
-              />
-            </Tooltip>
-            <Tooltip title='斜体'>
-              <Button
-                size='small'
-                type='text'
-                icon={<ItalicOutlined />}
-                onClick={() => editorRef.current?.wrapSelection('*', '*', '斜体')}
-              />
-            </Tooltip>
-            <Tooltip title='删除线'>
-              <Button
-                size='small'
-                type='text'
-                icon={<StrikethroughOutlined />}
-                onClick={() => editorRef.current?.wrapSelection('~~', '~~', '删除线')}
-              />
-            </Tooltip>
-            <Dropdown
-              menu={{
-                ...headingMenu,
-                onClick: ({ key }) => editorRef.current?.setHeading(Number(key))
-              }}
-              trigger={['click']}
+            </button>
+            <span className="mx-1 h-4 w-px bg-ai-border" />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="撤销"
+              title="撤销"
+              onClick={() => editorRef.current?.undo()}
             >
-              <Button size='small' type='text'>
-                标题
-              </Button>
-            </Dropdown>
-            <Tooltip title='无序列表'>
-              <Button
-                size='small'
-                type='text'
-                icon={<UnorderedListOutlined />}
-                onClick={() => editorRef.current?.toggleLinePrefix('- ')}
-              />
-            </Tooltip>
-            <Tooltip title='有序列表'>
-              <Button
-                size='small'
-                type='text'
-                icon={<OrderedListOutlined />}
-                onClick={() => editorRef.current?.toggleLinePrefix('1. ')}
-              />
-            </Tooltip>
+              <span className="mdi mdi-undo" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="重做"
+              title="重做"
+              onClick={() => editorRef.current?.redo()}
+            >
+              <span className="mdi mdi-redo" aria-hidden="true" />
+            </button>
+            <span className="mx-1 h-4 w-px bg-ai-border" />
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="粗体"
+              title="粗体"
+              onClick={() => editorRef.current?.wrapSelection('**', '**', '粗体')}
+            >
+              <span className="mdi mdi-format-bold" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="斜体"
+              title="斜体"
+              onClick={() => editorRef.current?.wrapSelection('*', '*', '斜体')}
+            >
+              <span className="mdi mdi-format-italic" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="删除线"
+              title="删除线"
+              onClick={() => editorRef.current?.wrapSelection('~~', '~~', '删除线')}
+            >
+              <span className="mdi mdi-format-strikethrough" aria-hidden="true" />
+            </button>
+            <details className="dropdown dropdown-bottom">
+              <summary className="btn btn-ghost btn-sm list-none">标题</summary>
+              <ul className="menu dropdown-content z-20 mt-1 w-32 rounded-box border border-ai-border bg-base-100 p-1 shadow">
+                {[1, 2, 3].map((level) => (
+                  <li key={level}>
+                    <button
+                      type="button"
+                      onClick={(event) => {
+                        editorRef.current?.setHeading(level)
+                        event.currentTarget.closest('details')?.removeAttribute('open')
+                      }}
+                    >
+                      {level} 级标题
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </details>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="无序列表"
+              title="无序列表"
+              onClick={() => editorRef.current?.toggleLinePrefix('- ')}
+            >
+              <span className="mdi mdi-format-list-bulleted" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-square"
+              aria-label="有序列表"
+              title="有序列表"
+              onClick={() => editorRef.current?.toggleLinePrefix('1. ')}
+            >
+              <span className="mdi mdi-format-list-numbered" aria-hidden="true" />
+            </button>
 
-            <div className='ml-auto'>
-              <Button
-                size='small'
-                type='primary'
-                icon={<RobotOutlined />}
+            <div className="ml-auto">
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
                 onClick={() => setAiOpen(true)}
               >
+                <span className="mdi mdi-robot-outline" aria-hidden="true" />
                 AI 大纲
-              </Button>
+              </button>
             </div>
           </div>
 
           {/* Markdown 编辑器：切换目标时重建，保证各目标撤销历史独立 */}
-          <div className='relative min-h-0 flex-1 overflow-hidden rounded-md border border-gray-200'>
+          <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-ai-border">
             <CodeMirrorNovelEditor
               key={selectedVolumeId ?? 'overall'}
               ref={editorRef}
@@ -393,7 +382,7 @@ export const NovelOutlineDrawer = (props: NovelOutlineDrawerProps): JSX.Element 
             />
             {/* 空内容提示：编辑器本身不支持 placeholder */}
             {draft.length === 0 ? (
-              <div className='pointer-events-none absolute left-14 top-10 text-sm text-gray-300'>
+              <div className="pointer-events-none absolute left-14 top-10 text-sm text-ai-muted opacity-70">
                 {placeholder}
               </div>
             ) : null}
@@ -419,6 +408,6 @@ export const NovelOutlineDrawer = (props: NovelOutlineDrawerProps): JSX.Element 
           onReplace={handleReplaceOutline}
         />
       ) : null}
-    </Drawer>
+    </ModalDialog>
   )
 }

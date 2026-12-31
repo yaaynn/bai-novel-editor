@@ -1,6 +1,6 @@
 import { useMemo, useState, type JSX } from 'react'
-import { Button, Checkbox, Empty, Input, Modal, Select, Spin, message } from 'antd'
-import { ExclamationCircleOutlined, RobotOutlined, ThunderboltOutlined } from '@ant-design/icons'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import { useLore } from '../providers/LoreProvider'
 import { createLoreEntity, type LoreEntity } from '../../../utils/lore'
 import { checkLoreConflicts, normalizeLoreTerm } from '../utils/loreConflicts'
@@ -50,8 +50,8 @@ export const LoreExtractModal = ({
 
   // 当前提取任务的默认配置；未选择时回退第一套（与主进程一致），本地服务可以没有密钥
   const activeProfile = settings
-    ? settings.profiles.find((profile) => profile.id === settings.defaults.extract) ??
-      settings.profiles[0]
+    ? (settings.profiles.find((profile) => profile.id === settings.defaults.extract) ??
+      settings.profiles[0])
     : undefined
   const configured = Boolean(activeProfile)
 
@@ -139,9 +139,7 @@ export const LoreExtractModal = ({
 
   /** 把审核通过的候选写入设定库 */
   const handleImport = (): void => {
-    const selected = candidates.filter(
-      (candidate) => candidate.selected && candidate.name.trim()
-    )
+    const selected = candidates.filter((candidate) => candidate.selected && candidate.name.trim())
     if (selected.length === 0) {
       message.warning('请至少选择一条设定')
       return
@@ -174,8 +172,7 @@ export const LoreExtractModal = ({
         continue
       }
 
-      const type =
-        lore.types.find((item) => item.key === candidate.typeKey) ?? lore.types[0]
+      const type = lore.types.find((item) => item.key === candidate.typeKey) ?? lore.types[0]
       if (!type) continue
 
       // 别名清洗：忽略与自身名称、已有设定或本批次词条重复的别名
@@ -225,162 +222,177 @@ export const LoreExtractModal = ({
   const willTruncate = content.length > LORE_AI_MAX_TEXT_LENGTH
 
   return (
-    <Modal
+    <ModalDialog
       open
       width={780}
-      title={
-        <span className='flex items-center gap-2'>
-          <RobotOutlined />
-          AI 提取设定
-        </span>
+      title="AI 提取设定"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={candidates.length === 0 || extracting}
+            onClick={handleImport}
+          >
+            导入选中（{selectedCount}）
+          </button>
+        </>
       }
-      onCancel={onClose}
-      footer={[
-        <Button key='cancel' onClick={onClose}>
-          取消
-        </Button>,
-        <Button
-          key='import'
-          type='primary'
-          disabled={candidates.length === 0 || extracting}
-          onClick={handleImport}
-        >
-          导入选中（{selectedCount}）
-        </Button>
-      ]}
     >
-      <div className='space-y-4'>
+      <div className="space-y-4">
         {/* AI 服务设置：与补全弹窗共用同一配置 */}
-        <LoreAISettingsPanel task='extract' onSettingsChange={setSettings} />
+        <LoreAISettingsPanel task="extract" onSettingsChange={setSettings} />
 
         {/* 提取操作 */}
-          <div className='flex items-center justify-between gap-3'>
-            <div className='min-w-0'>
-              <div className='text-sm text-gray-700 truncate'>
-                章节：{chapterTitle}（{content.length} 字）
-              </div>
-              <div className='text-xs text-gray-400'>
-                {willTruncate
-                  ? `章节较长，本次仅提取前 ${LORE_AI_MAX_TEXT_LENGTH} 字`
-                  : '提取结果会先进入候选列表，确认后才写入设定库'}
-              </div>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="truncate text-sm text-ai-text-strong">
+              章节：{chapterTitle}（{content.length} 字）
             </div>
-            <Button
-              type='primary'
-              icon={<ThunderboltOutlined />}
-              onClick={() => void handleExtract()}
-              loading={extracting}
-              disabled={!configured || extracting || !content.trim()}
-            >
-              开始提取
-            </Button>
+            <div className="text-xs text-ai-muted">
+              {willTruncate
+                ? `章节较长，本次仅提取前 ${LORE_AI_MAX_TEXT_LENGTH} 字`
+                : '提取结果会先进入候选列表，确认后才写入设定库'}
+            </div>
           </div>
-          {!configured && (
-            <div className='text-xs text-orange-500'>
-              请先添加并保存 AI 服务配置
-            </div>
-          )}
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => void handleExtract()}
+            disabled={!configured || extracting || !content.trim()}
+          >
+            {extracting ? (
+              <span className="loading loading-spinner loading-xs" />
+            ) : (
+              <span className="mdi mdi-lightning-bolt" aria-hidden="true" />
+            )}
+            开始提取
+          </button>
+        </div>
+        {!configured && <div className="text-xs text-orange-500">请先添加并保存 AI 服务配置</div>}
 
-          {/* 候选列表 */}
-          {extracting ? (
-            <div className='flex flex-col items-center justify-center gap-3 py-8'>
-              <Spin />
-              <div className='text-xs text-gray-400'>正在分析章节，请稍候…</div>
-            </div>
-          ) : candidates.length > 0 ? (
-            <div className='space-y-2'>
-              <div className='flex items-center justify-between'>
-                <div className='text-sm font-medium text-gray-700'>
-                  提取候选（{candidates.length}）
-                </div>
-                <Checkbox
-                  checked={candidates.every((candidate) => candidate.selected)}
-                  indeterminate={
-                    selectedCount > 0 && selectedCount < candidates.length
-                  }
+        {/* 候选列表 */}
+        {extracting ? (
+          <div className="flex flex-col items-center justify-center gap-3 py-8">
+            <span className="loading loading-spinner loading-md" />
+            <div className="text-xs text-ai-muted">正在分析章节，请稍候…</div>
+          </div>
+        ) : candidates.length > 0 ? (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div className="text-sm font-medium text-ai-text-strong">
+                提取候选（{candidates.length}）
+              </div>
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={candidates.length > 0 && selectedCount === candidates.length}
+                  ref={(element) => {
+                    if (element)
+                      element.indeterminate = selectedCount > 0 && selectedCount < candidates.length
+                  }}
                   onChange={(event) => toggleAll(event.target.checked)}
-                >
-                  全选
-                </Checkbox>
-              </div>
-              <div className='max-h-[320px] space-y-2 overflow-auto pr-1'>
-                {candidates.map((candidate, index) => (
-                  <div key={candidate.id} className='rounded-md border border-gray-200 p-2'>
-                    <div className='flex items-center gap-2'>
-                      <Checkbox
-                        checked={candidate.selected}
-                        onChange={(event) =>
-                          updateCandidate(candidate.id, { selected: event.target.checked })
-                        }
-                      />
-                      <Input
-                        className='flex-1'
-                        value={candidate.name}
-                        onChange={(event) =>
-                          updateCandidate(candidate.id, { name: event.target.value })
-                        }
-                      />
-                      <Select
-                        className='w-28 shrink-0'
-                        value={candidate.typeKey}
-                        onChange={(value) =>
-                          updateCandidate(candidate.id, { typeKey: value })
-                        }
-                        options={lore.types.map((type) => ({
-                          value: type.key,
-                          label: type.label
-                        }))}
-                      />
-                    </div>
-                    <div className='mt-2 grid grid-cols-2 gap-2 pl-6'>
-                      <Input
-                        placeholder='别名，用顿号或逗号分隔'
-                        value={candidate.aliasesText}
-                        onChange={(event) =>
-                          updateCandidate(candidate.id, {
-                            aliasesText: event.target.value
-                          })
-                        }
-                      />
-                      <Input
-                        placeholder='一句话简介'
-                        value={candidate.summary}
-                        onChange={(event) =>
-                          updateCandidate(candidate.id, { summary: event.target.value })
-                        }
-                      />
-                    </div>
-                    {/* 冲突提示：默认不勾选此类候选，修改名称/别名后提示会实时更新 */}
-                    {(conflictMap[index]?.length ?? 0) > 0 && (
-                      <div className='mt-1.5 space-y-0.5 pl-6'>
-                        {(conflictMap[index] ?? []).map((conflict) => (
-                          <div
-                            key={conflict.message}
-                            className='flex items-start gap-1 text-xs text-orange-500'
-                          >
-                            <ExclamationCircleOutlined className='mt-0.5 shrink-0' />
-                            <span>{conflict.message}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                    {candidate.description && (
-                      <div className='mt-1 pl-6 text-xs text-gray-400 line-clamp-2'>
-                        {candidate.description}
-                      </div>
-                    )}
+                />
+                全选
+              </label>
+            </div>
+            <div className="max-h-[320px] space-y-2 overflow-auto pr-1">
+              {candidates.map((candidate, index) => (
+                <div key={candidate.id} className="rounded-md border border-ai-border p-2">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      className="checkbox checkbox-sm"
+                      aria-label={`选择设定：${candidate.name}`}
+                      checked={candidate.selected}
+                      onChange={(event) =>
+                        updateCandidate(candidate.id, { selected: event.target.checked })
+                      }
+                    />
+                    <input
+                      className="input input-sm flex-1"
+                      aria-label="设定名称"
+                      value={candidate.name}
+                      onChange={(event) =>
+                        updateCandidate(candidate.id, { name: event.target.value })
+                      }
+                    />
+                    <select
+                      className="select select-sm w-28 shrink-0"
+                      aria-label="设定类型"
+                      value={candidate.typeKey}
+                      onChange={(event) =>
+                        updateCandidate(candidate.id, { typeKey: event.target.value })
+                      }
+                    >
+                      {lore.types.map((type) => (
+                        <option key={type.key} value={type.key}>
+                          {type.label}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                ))}
-              </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2 pl-6">
+                    <input
+                      className="input input-sm w-full"
+                      placeholder="别名，用顿号或逗号分隔"
+                      value={candidate.aliasesText}
+                      onChange={(event) =>
+                        updateCandidate(candidate.id, {
+                          aliasesText: event.target.value
+                        })
+                      }
+                    />
+                    <input
+                      className="input input-sm w-full"
+                      placeholder="一句话简介"
+                      value={candidate.summary}
+                      onChange={(event) =>
+                        updateCandidate(candidate.id, { summary: event.target.value })
+                      }
+                    />
+                  </div>
+                  {/* 冲突提示：默认不勾选此类候选，修改名称/别名后提示会实时更新 */}
+                  {(conflictMap[index]?.length ?? 0) > 0 && (
+                    <div className="mt-1.5 space-y-0.5 pl-6">
+                      {(conflictMap[index] ?? []).map((conflict) => (
+                        <div
+                          key={conflict.message}
+                          className="flex items-start gap-1 text-xs text-warning"
+                        >
+                          <span
+                            className="mdi mdi-alert-circle mt-0.5 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>{conflict.message}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {candidate.description && (
+                    <div className="mt-1 line-clamp-2 pl-6 text-xs text-ai-muted">
+                      {candidate.description}
+                    </div>
+                  )}
+                </div>
+              ))}
             </div>
-          ) : hasExtracted ? (
-            <Empty description='没有提取到新的设定' />
-          ) : (
-            <div className='rounded-md bg-gray-50 px-3 py-6 text-center text-xs text-gray-400'>
-              配置服务后点击“开始提取”，AI 会分析本章内容并给出设定候选
-            </div>
-          )}
+          </div>
+        ) : hasExtracted ? (
+          <div className="rounded-md border border-dashed border-ai-border py-6 text-center text-sm text-ai-muted">
+            没有提取到新的设定
+          </div>
+        ) : (
+          <div className="rounded-md bg-ai-surface-muted px-3 py-6 text-center text-xs text-ai-muted">
+            配置服务后点击“开始提取”，AI 会分析本章内容并给出设定候选
+          </div>
+        )}
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

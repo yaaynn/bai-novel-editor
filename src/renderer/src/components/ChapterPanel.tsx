@@ -1,4 +1,4 @@
-import { JSX, useEffect, useState } from 'react'
+import { JSX, useEffect, useState, type MouseEvent } from 'react'
 import {
   BookOutlined,
   PlusOutlined,
@@ -9,11 +9,31 @@ import {
   ReloadOutlined,
   FolderOutlined,
   FileOutlined
-} from '@ant-design/icons'
-import { Input, Button, Tooltip, message, Dropdown, Collapse, Modal } from 'antd'
-import type { MenuProps } from 'antd'
-import { ChapterInfo, ChapterFile, VolumeInfo, generateChapterId, generateVolumeId } from '../types/novel'
+} from './icons'
+import { message } from './notifications'
+import {
+  ChapterInfo,
+  ChapterFile,
+  VolumeInfo,
+  generateChapterId,
+  generateVolumeId
+} from '../types/novel'
 import { NovelSettings } from './NovelSettings'
+import { ModalDialog } from './ModalDialog'
+
+interface ChapterContextMenuItem {
+  key: string
+  icon: JSX.Element
+  label: string
+  onClick: () => void
+  danger?: boolean
+}
+
+interface ChapterContextMenu {
+  x: number
+  y: number
+  items: ChapterContextMenuItem[]
+}
 
 interface ChapterPanelProps {
   novelPath: string
@@ -33,7 +53,13 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
   const [isAdding, setIsAdding] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [editingVolumeIndex, setEditingVolumeIndex] = useState<number | null>(null)
-  const [editingChapterInfo, setEditingChapterInfo] = useState<{ index: number; volumeIndex?: number } | null>(null)
+  const [editingChapterInfo, setEditingChapterInfo] = useState<{
+    index: number
+    volumeIndex?: number
+  } | null>(null)
+  const [contextMenu, setContextMenu] = useState<ChapterContextMenu | null>(null)
+  const [expandedVolumes, setExpandedVolumes] = useState<Record<string, boolean>>({})
+  const [renameChapterTitle, setRenameChapterTitle] = useState('')
 
   // 加载章节数据
   useEffect(() => {
@@ -65,7 +91,10 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
     try {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
-      const success = await window.api.updateChapterFile(props.chapterFilePath, JSON.stringify(data, null, 2))
+      const success = await window.api.updateChapterFile(
+        props.chapterFilePath,
+        JSON.stringify(data, null, 2)
+      )
       if (success) {
         setChapterData(data)
       }
@@ -130,11 +159,13 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
           if (updatedData.volumes && updatedData.volumes.length > 0) {
             updatedData.volumes[0].chapters.push(newChapter)
           } else {
-            updatedData.volumes = [{
-              id: generateVolumeId(),
-              title: '第一卷',
-              chapters: [newChapter]
-            }]
+            updatedData.volumes = [
+              {
+                id: generateVolumeId(),
+                title: '第一卷',
+                chapters: [newChapter]
+              }
+            ]
           }
         }
 
@@ -154,61 +185,53 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
     const volume = chapterData?.volumes?.[volumeIndex]
     if (!volume) return
 
-    Modal.confirm({
-      title: '确认删除',
-      content: `确定要删除卷 "${volume.title}" 吗？该卷下的 ${volume.chapters.length} 个章节也会被删除。`,
-      okText: '删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: async () => {
-        if (!chapterData) return
-        // 删除章节文件
-        for (const chapter of volume.chapters) {
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore
-          await window.api.deletePath(`${props.novelPath}/${chapter.file}`)
-        }
-        // 更新数据
-        const updatedData = { ...chapterData }
-        updatedData.volumes = updatedData.volumes?.filter((_, i) => i !== volumeIndex)
-        const success = await saveChapterData(updatedData)
-        if (success) {
-          message.success('卷删除成功')
-        }
-      }
-    })
+    if (
+      !window.confirm(
+        `确定要删除卷 "${volume.title}" 吗？该卷下的 ${volume.chapters.length} 个章节也会被删除。`
+      )
+    )
+      return
+    if (!chapterData) return
+    // 删除章节文件
+    for (const chapter of volume.chapters) {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      await window.api.deletePath(`${props.novelPath}/${chapter.file}`)
+    }
+    // 更新数据
+    const updatedData = { ...chapterData }
+    updatedData.volumes = updatedData.volumes?.filter((_, i) => i !== volumeIndex)
+    const success = await saveChapterData(updatedData)
+    if (success) {
+      message.success('卷删除成功')
+    }
   }
 
   // 删除章节
   const handleDeleteChapter = async (chapterIndex: number, volumeIndex?: number): Promise<void> => {
-    const chapter = volumeIndex !== undefined
-      ? chapterData?.volumes?.[volumeIndex]?.chapters[chapterIndex]
-      : chapterData?.chapters?.[chapterIndex]
+    const chapter =
+      volumeIndex !== undefined
+        ? chapterData?.volumes?.[volumeIndex]?.chapters[chapterIndex]
+        : chapterData?.chapters?.[chapterIndex]
     if (!chapter) return
 
-    Modal.confirm({
-      title: '确认删除',
-      content: `确定要删除章节 "${chapter.title}" 吗？`,
-      okText: '删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: async () => {
-        // 删除文件
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        await window.api.deletePath(`${props.novelPath}/${chapter.file}`)
+    if (!window.confirm(`确定要删除章节 "${chapter.title}" 吗？`)) return
+    // 删除文件
+    // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+    // @ts-ignore
+    await window.api.deletePath(`${props.novelPath}/${chapter.file}`)
 
-        if (volumeIndex !== undefined && chapterData) {
-          const updatedData = { ...chapterData }
-          updatedData.volumes = [...updatedData.volumes!]
-          updatedData.volumes[volumeIndex].chapters = updatedData.volumes[volumeIndex].chapters.filter((_, i) => i !== chapterIndex)
-          const success = await saveChapterData(updatedData)
-          if (success) {
-            message.success('章节删除成功')
-          }
-        }
+    if (volumeIndex !== undefined && chapterData) {
+      const updatedData = { ...chapterData }
+      updatedData.volumes = [...updatedData.volumes!]
+      updatedData.volumes[volumeIndex].chapters = updatedData.volumes[volumeIndex].chapters.filter(
+        (_, i) => i !== chapterIndex
+      )
+      const success = await saveChapterData(updatedData)
+      if (success) {
+        message.success('章节删除成功')
       }
-    })
+    }
   }
 
   // 重命名卷
@@ -225,7 +248,11 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
   }
 
   // 重命名章节
-  const handleRenameChapter = async (chapterIndex: number, volumeIndex: number | undefined, newTitle: string): Promise<void> => {
+  const handleRenameChapter = async (
+    chapterIndex: number,
+    volumeIndex: number | undefined,
+    newTitle: string
+  ): Promise<void> => {
     if (!chapterData || !newTitle.trim()) return
     const updatedData = { ...chapterData }
     if (volumeIndex !== undefined) {
@@ -241,14 +268,13 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
   }
 
   // 获取卷的右键菜单
-  const getVolumeMenuItems = (volumeIndex: number): MenuProps['items'] => [
+  const getVolumeMenuItems = (volumeIndex: number): ChapterContextMenuItem[] => [
     {
       key: 'addChapter',
       icon: <PlusOutlined />,
       label: '添加章节',
       onClick: () => openAddModal('chapter', volumeIndex)
     },
-    { type: 'divider' },
     {
       key: 'rename',
       icon: <EditOutlined />,
@@ -265,14 +291,21 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
   ]
 
   // 获取章节的右键菜单
-  const getChapterMenuItems = (chapterIndex: number, volumeIndex: number): MenuProps['items'] => [
+  const getChapterMenuItems = (
+    chapterIndex: number,
+    volumeIndex: number
+  ): ChapterContextMenuItem[] => [
     {
       key: 'rename',
       icon: <EditOutlined />,
       label: '重命名',
-      onClick: () => setEditingChapterInfo({ index: chapterIndex, volumeIndex })
+      onClick: () => {
+        setRenameChapterTitle(
+          chapterData?.volumes?.[volumeIndex]?.chapters[chapterIndex]?.title || ''
+        )
+        setEditingChapterInfo({ index: chapterIndex, volumeIndex })
+      }
     },
-    { type: 'divider' },
     {
       key: 'delete',
       icon: <DeleteOutlined />,
@@ -281,6 +314,12 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
       onClick: () => handleDeleteChapter(chapterIndex, volumeIndex)
     }
   ]
+
+  const openContextMenu = (event: MouseEvent, items: ChapterContextMenuItem[]): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    setContextMenu({ x: event.clientX, y: event.clientY, items })
+  }
 
   // 计算全局章节索引
   const getGlobalChapterIndex = (volumeIndex: number, chapterIndex: number): number => {
@@ -293,8 +332,8 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
 
   if (isLoading) {
     return (
-      <div className='h-full flex items-center justify-center bg-gray-50'>
-        <LoadingOutlined spin style={{ fontSize: 24 }} />
+      <div className="h-full flex items-center justify-center bg-base-100">
+        <LoadingOutlined className="animate-spin text-2xl" />
       </div>
     )
   }
@@ -303,189 +342,292 @@ export const ChapterPanel = (props: ChapterPanelProps): JSX.Element => {
   const hasVolumes = volumes.length > 0
 
   return (
-    <div className='h-full flex flex-col bg-white border-l border-gray-200'>
+    <div
+      className="h-full flex flex-col bg-base-100 border-l border-base-300"
+      onClick={() => contextMenu && setContextMenu(null)}
+    >
       {/* 头部 */}
-      <div className='flex items-center justify-between p-3 border-b border-gray-200 bg-gray-50'>
-        <div className='flex items-center gap-2'>
-          <BookOutlined className='text-cyan-500' />
-          <span className='font-semibold'>{chapterData?.name || '小说'}</span>
+      <div className="flex items-center justify-between p-3 border-b border-base-300 bg-base-200">
+        <div className="flex items-center gap-2">
+          <BookOutlined className="text-cyan-500" />
+          <span className="font-semibold">{chapterData?.name || '小说'}</span>
         </div>
-        <div className='flex items-center gap-1'>
-          <Tooltip title='小说设置'>
-            <Button type='text' size='small' icon={<SettingOutlined />} onClick={() => setIsSettingsOpen(true)} />
-          </Tooltip>
-          <Tooltip title='关闭'>
-            <Button type='text' size='small' onClick={props.onClose}>×</Button>
-          </Tooltip>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            title="小说设置"
+            aria-label="小说设置"
+            onClick={() => setIsSettingsOpen(true)}
+          >
+            <SettingOutlined />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            title="关闭"
+            aria-label="关闭"
+            onClick={props.onClose}
+          >
+            ×
+          </button>
         </div>
       </div>
 
       {/* 小说信息 */}
-      <div className='px-3 py-2 border-b border-gray-100 text-sm text-gray-600'>
+      <div className="px-3 py-2 border-b border-base-300 text-sm text-base-content/70">
         <p>作者：{chapterData?.author || '未设置'}</p>
-        <p className='truncate'>简介：{chapterData?.description || '暂无简介'}</p>
-        <p>卷数：{volumes.length} | 章节数：{volumes.reduce((acc, v) => acc + v.chapters.length, 0)}</p>
+        <p className="truncate">简介：{chapterData?.description || '暂无简介'}</p>
+        <p>
+          卷数：{volumes.length} | 章节数：{volumes.reduce((acc, v) => acc + v.chapters.length, 0)}
+        </p>
       </div>
 
       {/* 工具栏 */}
-      <div className='flex items-center gap-2 px-3 py-2 border-b border-gray-100'>
-        <Dropdown menu={{
-          items: [
-            {
-              key: 'addVolume',
-              icon: <FolderOutlined />,
-              label: '新建卷',
-              onClick: () => openAddModal('volume')
-            },
-            {
-              key: 'addChapter',
-              icon: <FileOutlined />,
-              label: '新建章节',
-              onClick: () => openAddModal('chapter')
-            }
-          ]
-        }} trigger={['click']}>
-          <Button type='primary' icon={<PlusOutlined />} size='small'>添加</Button>
-        </Dropdown>
-        <Tooltip title='刷新'>
-          <Button type='text' size='small' icon={<ReloadOutlined />} onClick={loadChapterData} />
-        </Tooltip>
+      <div className="flex items-center gap-2 px-3 py-2 border-b border-base-300">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={() => openAddModal('volume')}
+        >
+          <FolderOutlined />
+          新建卷
+        </button>
+        <button type="button" className="btn btn-sm" onClick={() => openAddModal('chapter')}>
+          <FileOutlined />
+          新建章节
+        </button>
+        <button
+          type="button"
+          className="btn btn-ghost btn-sm btn-square"
+          title="刷新"
+          aria-label="刷新"
+          onClick={loadChapterData}
+        >
+          <ReloadOutlined />
+        </button>
       </div>
 
       {/* 章节列表 */}
-      <div className='flex-1 overflow-auto'>
+      <div className="flex-1 overflow-auto">
         {!hasVolumes ? (
-          <div className='flex flex-col items-center justify-center h-full text-gray-400'>
-            <FolderOutlined style={{ fontSize: 48 }} />
-            <p className='mt-4'>暂无卷，点击上方“添加”按钮创建</p>
+          <div className="flex flex-col items-center justify-center h-full text-base-content/50">
+            <FolderOutlined className="text-5xl" />
+            <p className="mt-4">暂无卷，点击上方“添加”按钮创建</p>
           </div>
         ) : (
-          <div className='px-2 py-2'>
-            <Collapse
-              defaultActiveKey={volumes.map(v => v.id)}
-              expandIconPosition='start'
-              className='bg-transparent'
-              items={volumes.map((volume, idx) => ({
-                key: volume.id,
-                label: (
-                  <Dropdown menu={{ items: getVolumeMenuItems(idx) }} trigger={['contextMenu']}>
-                    <div
-                      className='flex items-center gap-2'
-                      onContextMenu={(e) => e.stopPropagation()}
+          <div className="px-2 py-2 space-y-1">
+            {volumes.map((volume, idx) => (
+              <details
+                key={volume.id}
+                open={expandedVolumes[volume.id] ?? true}
+                onToggle={(event) =>
+                  setExpandedVolumes((expanded) => ({
+                    ...expanded,
+                    [volume.id]: event.currentTarget.open
+                  }))
+                }
+                onContextMenu={(event) => openContextMenu(event, getVolumeMenuItems(idx))}
+                className="group rounded-lg"
+              >
+                <summary className="flex cursor-pointer list-none items-center gap-2 rounded px-2 py-2 hover:bg-base-200">
+                  <span className="transition-transform group-open:rotate-90">▶</span>
+                  <FolderOutlined className="text-blue-500" />
+                  {editingVolumeIndex === idx ? (
+                    <input
+                      className="input input-bordered input-xs flex-1"
+                      defaultValue={volume.title}
+                      autoFocus
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter')
+                          void handleRenameVolume(idx, (event.target as HTMLInputElement).value)
+                      }}
+                      onBlur={(event) => void handleRenameVolume(idx, event.target.value)}
+                      onClick={(event) => event.stopPropagation()}
+                      onKeyUp={(event) => event.stopPropagation()}
+                    />
+                  ) : (
+                    <>
+                      <span className="font-medium flex-1">{volume.title}</span>
+                      <span className="text-xs text-base-content/50">
+                        ({volume.chapters.length})
+                      </span>
+                    </>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-xs"
+                    aria-label={`卷 ${volume.title} 的操作`}
+                    onClick={(event) => openContextMenu(event, getVolumeMenuItems(idx))}
+                  >
+                    •••
+                  </button>
+                </summary>
+                <div className="pl-5">
+                  {volume.chapters.length === 0 ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm w-full justify-start text-base-content/50"
+                      onClick={() => openAddModal('chapter', idx)}
                     >
-                      <FolderOutlined className='text-blue-500' />
-                      {editingVolumeIndex === idx ? (
-                        <Input
-                          size='small'
-                          defaultValue={volume.title}
-                          autoFocus
-                          onPressEnter={(e) => handleRenameVolume(idx, (e.target as HTMLInputElement).value)}
-                          onBlur={(e) => handleRenameVolume(idx, e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                        />
-                      ) : (
-                        <>
-                          <span className='font-medium'>{volume.title}</span>
-                          <span className='text-xs text-gray-400'>({volume.chapters.length})</span>
-                        </>
-                      )}
-                    </div>
-                  </Dropdown>
-                ),
-                children: (
-                  <div className='pl-4'>
-                    {volume.chapters.length === 0 ? (
-                      <div
-                        className='text-gray-400 text-sm py-2 px-4 cursor-pointer hover:text-blue-500'
-                        onClick={() => openAddModal('chapter', idx)}
-                      >
-                        + 添加章节
-                      </div>
-                    ) : (
-                      volume.chapters.map((chapter, cIdx) => {
-                        const globalIdx = getGlobalChapterIndex(idx, cIdx)
-                        const isSelected = globalIdx === props.currentChapterIndex
+                      + 添加章节
+                    </button>
+                  ) : (
+                    volume.chapters.map((chapter, cIdx) => {
+                      const globalIdx = getGlobalChapterIndex(idx, cIdx)
+                      const isSelected = globalIdx === props.currentChapterIndex
 
-                        return (
-                          <Dropdown key={chapter.id} menu={{ items: getChapterMenuItems(cIdx, idx) }} trigger={['contextMenu']}>
-                            <div
-                              className={`px-4 py-2 cursor-pointer hover:bg-gray-50 flex items-center gap-2 rounded ${
-                                isSelected ? 'bg-cyan-50 text-cyan-600' : ''
-                              }`}
-                              onClick={() => props.onSelectChapter(globalIdx, chapter, idx)}
-                            >
-                              <FileOutlined className='text-gray-400' />
-                              <span className='flex-1'>{chapter.title}</span>
-                              <span className='text-xs text-gray-400'>{chapter.file}</span>
-                            </div>
-                          </Dropdown>
-                        )
-                      })
-                    )}
-                  </div>
-                )
-              }))}
-            />
+                      return (
+                        <div
+                          key={chapter.id}
+                          className={`px-3 py-2 cursor-pointer hover:bg-base-200 flex items-center gap-2 rounded ${
+                            isSelected ? 'bg-primary/10 text-primary' : ''
+                          }`}
+                          onClick={() => props.onSelectChapter(globalIdx, chapter, idx)}
+                          onContextMenu={(event) =>
+                            openContextMenu(event, getChapterMenuItems(cIdx, idx))
+                          }
+                        >
+                          <FileOutlined className="text-base-content/50" />
+                          <span className="flex-1 truncate">{chapter.title}</span>
+                          <span className="text-xs text-base-content/50">{chapter.file}</span>
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            aria-label={`章节 ${chapter.title} 的操作`}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              openContextMenu(event, getChapterMenuItems(cIdx, idx))
+                            }}
+                          >
+                            •••
+                          </button>
+                        </div>
+                      )
+                    })
+                  )}
+                </div>
+              </details>
+            ))}
           </div>
         )}
       </div>
 
       {/* 添加弹窗 */}
-      <Modal
-        title={addModalType === 'volume' ? '新建卷' : '新建章节'}
+      <ModalDialog
         open={isAddModalOpen}
-        onOk={handleAdd}
-        onCancel={() => setIsAddModalOpen(false)}
-        confirmLoading={isAdding}
-        okText='添加'
-        cancelText='取消'
+        title={addModalType === 'volume' ? '新建卷' : '新建章节'}
+        onClose={() => setIsAddModalOpen(false)}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setIsAddModalOpen(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isAdding || !newTitle.trim()}
+              onClick={() => void handleAdd()}
+            >
+              {isAdding ? '添加中…' : '添加'}
+            </button>
+          </>
+        }
       >
-        <div className='py-4'>
-          <Input
+        <div className="py-4">
+          <input
+            className="input input-bordered w-full"
             placeholder={addModalType === 'volume' ? '请输入卷名' : '请输入章节标题'}
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
-            onPressEnter={handleAdd}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void handleAdd()
+            }}
             autoFocus
           />
-          {addModalType === 'chapter' && targetVolumeIndex !== undefined && targetVolumeIndex >= 0 && volumes[targetVolumeIndex] && (
-            <p className='mt-2 text-sm text-gray-500'>
-              将添加到「{volumes[targetVolumeIndex].title}」
-            </p>
-          )}
+          {addModalType === 'chapter' &&
+            targetVolumeIndex !== undefined &&
+            targetVolumeIndex >= 0 &&
+            volumes[targetVolumeIndex] && (
+              <p className="mt-2 text-sm text-gray-500">
+                将添加到「{volumes[targetVolumeIndex].title}」
+              </p>
+            )}
         </div>
-      </Modal>
+      </ModalDialog>
 
       {/* 重命名章节弹窗 */}
-      <Modal
-        title='重命名章节'
+      <ModalDialog
         open={editingChapterInfo !== null}
-        onOk={() => {
-          const input = document.getElementById('rename-chapter-input') as HTMLInputElement
-          if (editingChapterInfo && input?.value) {
-            handleRenameChapter(editingChapterInfo.index, editingChapterInfo.volumeIndex, input.value)
-          }
-        }}
-        onCancel={() => setEditingChapterInfo(null)}
-        okText='确定'
-        cancelText='取消'
+        title="重命名章节"
+        onClose={() => setEditingChapterInfo(null)}
+        footer={
+          <>
+            <button type="button" className="btn" onClick={() => setEditingChapterInfo(null)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!renameChapterTitle.trim()}
+              onClick={() => {
+                if (editingChapterInfo) {
+                  void handleRenameChapter(
+                    editingChapterInfo.index,
+                    editingChapterInfo.volumeIndex,
+                    renameChapterTitle
+                  )
+                }
+              }}
+            >
+              确定
+            </button>
+          </>
+        }
       >
-        <div className='py-4'>
-          <Input
-            id='rename-chapter-input'
-            placeholder='请输入新标题'
+        <div className="py-4">
+          <input
+            className="input input-bordered w-full"
+            placeholder="请输入新标题"
+            value={renameChapterTitle}
+            onChange={(event) => setRenameChapterTitle(event.target.value)}
             autoFocus
-            onPressEnter={(e) => {
-              const value = (e.target as HTMLInputElement).value
-              if (editingChapterInfo) {
-                handleRenameChapter(editingChapterInfo.index, editingChapterInfo.volumeIndex, value)
-              }
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return
+              if (editingChapterInfo)
+                void handleRenameChapter(
+                  editingChapterInfo.index,
+                  editingChapterInfo.volumeIndex,
+                  renameChapterTitle
+                )
             }}
           />
         </div>
-      </Modal>
+      </ModalDialog>
 
       {/* 小说设置弹窗 */}
+      {contextMenu && (
+        <div
+          className="fixed z-[100] min-w-40 rounded-box border border-base-300 bg-base-100 p-1 shadow-xl"
+          style={{ left: contextMenu.x, top: contextMenu.y }}
+          onClick={(event) => event.stopPropagation()}
+        >
+          {contextMenu.items.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={`btn btn-ghost btn-sm w-full justify-start ${item.danger ? 'text-error' : ''}`}
+              onClick={() => {
+                item.onClick()
+                setContextMenu(null)
+              }}
+            >
+              {item.icon}
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
       <NovelSettings
         open={isSettingsOpen}
         chapterFilePath={props.chapterFilePath}

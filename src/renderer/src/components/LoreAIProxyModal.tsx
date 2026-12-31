@@ -1,10 +1,7 @@
 import { useEffect, useState, type JSX } from 'react'
-import { Alert, Button, Checkbox, Input, Modal, Segmented, message } from 'antd'
-import type {
-  LoreAIProxyMode,
-  LoreAIProxySettings,
-  LoreAISettings
-} from '../../../utils/lore-ai'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
+import type { LoreAIProxyMode, LoreAIProxySettings, LoreAISettings } from '../../../utils/lore-ai'
 
 interface LoreAIProxyModalProps {
   open: boolean
@@ -144,35 +141,55 @@ export const LoreAIProxyModal = ({
   }
 
   return (
-    <Modal
-      title='网络代理'
+    <ModalDialog
+      title="网络代理"
       open={open}
       width={520}
-      onCancel={onClose}
-      footer={[
-        <Button key='cancel' onClick={onClose}>
-          取消
-        </Button>,
-        <Button key='save' type='primary' loading={saving} onClick={() => void handleSave()}>
-          保存
-        </Button>
-      ]}
+      onClose={onClose}
+      footer={
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn btn-sm" onClick={onClose}>
+            取消
+          </button>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            disabled={saving}
+            onClick={() => void handleSave()}
+          >
+            {saving && <span className="loading loading-spinner loading-xs" />}
+            保存
+          </button>
+        </div>
+      }
     >
-      <div className='space-y-4'>
+      <div className="space-y-4">
         <div>
-          <div className='mb-1 text-xs text-ai-muted'>代理模式</div>
-          <Segmented
-            value={mode}
-            onChange={(value) => {
-              setMode(value as LoreAIProxyMode)
-              setTestInfo(null)
-            }}
-            options={[
-              { label: '跟随系统', value: 'system' },
-              { label: '自定义', value: 'custom' }
-            ]}
-          />
-          <div className='mt-1 text-xs text-ai-muted'>
+          <div className="mb-1 text-xs text-ai-muted">代理模式</div>
+          <div className="join">
+            {(
+              [
+                ['system', '跟随系统'],
+                ['custom', '自定义']
+              ] as const
+            ).map(([value, label]) => (
+              <label key={value} className="btn btn-sm join-item">
+                <input
+                  type="radio"
+                  className="radio radio-xs"
+                  name="proxy-mode"
+                  aria-label={label}
+                  checked={mode === value}
+                  onChange={() => {
+                    setMode(value as LoreAIProxyMode)
+                    setTestInfo(null)
+                  }}
+                />
+                {label}
+              </label>
+            ))}
+          </div>
+          <div className="mt-1 text-xs text-ai-muted">
             {mode === 'system'
               ? '使用操作系统当前的网络代理设置。'
               : '手动填写 HTTP、HTTPS 或 SOCKS5 代理地址。'}
@@ -182,72 +199,102 @@ export const LoreAIProxyModal = ({
         {mode === 'custom' && (
           <>
             <div>
-              <div className='mb-1 text-xs text-ai-muted'>代理地址</div>
-              <Input
-                value={url}
-                onChange={(event) => {
-                  setUrl(event.target.value)
-                  setTestInfo(null)
-                }}
-                placeholder='http://127.0.0.1:7890 或 socks5://127.0.0.1:7891'
-                allowClear
-              />
+              <label className="block">
+                <span className="mb-1 block text-xs text-ai-muted">代理地址</span>
+                <input
+                  type="text"
+                  className="input input-sm w-full"
+                  aria-label="代理地址"
+                  value={url}
+                  onChange={(event) => {
+                    setUrl(event.target.value)
+                    setTestInfo(null)
+                  }}
+                  placeholder="http://127.0.0.1:7890 或 socks5://127.0.0.1:7891"
+                />
+              </label>
             </div>
-            <div className='grid grid-cols-2 gap-3'>
-              <div>
-                <div className='mb-1 text-xs text-ai-muted'>用户名（可选）</div>
-                <Input
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block">
+                <span className="mb-1 block text-xs text-ai-muted">用户名（可选）</span>
+                <input
+                  type="text"
+                  className="input input-sm w-full"
+                  aria-label="用户名（可选）"
                   value={username}
                   onChange={(event) => setUsername(event.target.value)}
-                  placeholder='代理认证用户名'
-                  allowClear
+                  placeholder="代理认证用户名"
                 />
-              </div>
-              <div>
-                <div className='mb-1 text-xs text-ai-muted'>密码（可选）</div>
-                <Input.Password
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-xs text-ai-muted">密码（可选）</span>
+                <input
+                  type="password"
+                  className="input input-sm w-full"
+                  aria-label="密码（可选）"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
                   placeholder={proxy.hasPassword ? '已保存，留空保持不变' : '代理认证密码'}
                 />
-              </div>
+              </label>
             </div>
             {proxy.hasPassword && (
-              <Checkbox
-                checked={clearPassword}
-                onChange={(event) => {
-                  setClearPassword(event.target.checked)
-                  setTestInfo(null)
-                }}
-              >
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="checkbox checkbox-sm"
+                  checked={clearPassword}
+                  onChange={(event) => {
+                    setClearPassword(event.target.checked)
+                    setTestInfo(null)
+                  }}
+                />
                 清除已保存的代理密码
-              </Checkbox>
+              </label>
             )}
           </>
         )}
 
-        <div className='flex items-center gap-2'>
-          <Button loading={readingSystem} onClick={() => void handleReadSystemProxy()}>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={readingSystem}
+            onClick={() => void handleReadSystemProxy()}
+          >
+            {readingSystem && <span className="loading loading-spinner loading-xs" />}
             读取系统代理
-          </Button>
-          <Button loading={testing} onClick={() => void handleTest()}>
+          </button>
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={testing}
+            onClick={() => void handleTest()}
+          >
+            {testing && <span className="loading loading-spinner loading-xs" />}
             测试连接
-          </Button>
+          </button>
         </div>
 
         {testInfo && (
-          <Alert
-            type={testInfo.success ? 'success' : 'error'}
-            showIcon
-            message={testInfo.success ? '代理连接成功' : '代理连接失败'}
-            description={testInfo.text}
-          />
+          <div
+            role="status"
+            className={`alert ${testInfo.success ? 'alert-success' : 'alert-error'}`}
+          >
+            <div>
+              <div className="font-medium">
+                {testInfo.success ? '代理连接成功' : '代理连接失败'}
+              </div>
+              <div>{testInfo.text}</div>
+            </div>
+          </div>
         )}
 
-        <div className='text-xs leading-5 text-ai-muted'>
-          代理只作用于 AI 请求，不影响插件、文件读写和在线更新。读取系统代理只填充表单，不会自动保存。
+        <div className="text-xs leading-5 text-ai-muted">
+          代理只作用于 AI
+          请求，不影响插件、文件读写和在线更新。读取系统代理只填充表单，不会自动保存。
         </div>
       </div>
-    </Modal>
+    </ModalDialog>
   )
 }

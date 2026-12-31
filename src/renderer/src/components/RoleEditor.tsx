@@ -1,19 +1,5 @@
 import { JSX, useState, useEffect, useMemo } from 'react'
-import {
-  Form,
-  Input,
-  Button,
-  Card,
-  Space,
-  Timeline,
-  Image,
-  Upload,
-  message,
-  Select,
-  Popconfirm,
-  Tooltip,
-  Empty
-} from 'antd'
+import { message } from './notifications'
 import {
   SaveOutlined,
   PlusOutlined,
@@ -24,10 +10,19 @@ import {
   UserOutlined,
   SearchOutlined,
   SettingOutlined
-} from '@ant-design/icons'
-import type { UploadProps } from 'antd'
-import { Role, RoleFile, RoleAttribute, RoleImage, TimelineEvent, generateImageId, generateEventId, getAttributeDisplayValue } from '../types/role'
+} from './icons'
+import {
+  Role,
+  RoleFile,
+  RoleAttribute,
+  RoleImage,
+  TimelineEvent,
+  generateImageId,
+  generateEventId,
+  getAttributeDisplayValue
+} from '../types/role'
 import { Avatar } from './Avatar'
+import { ModalDialog } from './ModalDialog'
 
 interface RoleEditorProps {
   role: Role
@@ -35,14 +30,19 @@ interface RoleEditorProps {
   rolePath: string
   onSave: (role: Role) => Promise<boolean>
   onUpdateRoleFile: (roleFile: RoleFile) => Promise<boolean>
-  onSelectRole?: (role: Role) => void  // 选择其他角色
-  onOpenSettings?: () => void  // 打开角色设置
-  onAddRole?: () => void  // 添加新角色
+  onSelectRole?: (role: Role) => void // 选择其他角色
+  onOpenSettings?: () => void // 打开角色设置
+  onAddRole?: () => void // 添加新角色
 }
 
 export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
-  const [form] = Form.useForm()
   const [role, setRole] = useState<Role>(props.role)
+  const [formValues, setFormValues] = useState({
+    name: props.role.name,
+    code: props.role.code,
+    gender: props.role.gender,
+    birthday: props.role.birthday
+  })
   const [isSaving, setIsSaving] = useState(false)
   const [editingAttributeIndex, setEditingAttributeIndex] = useState<number | null>(null)
   const [newAttributeName, setNewAttributeName] = useState('')
@@ -51,11 +51,12 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   const [editingEventDate, setEditingEventDate] = useState('')
   const [editingEventDesc, setEditingEventDesc] = useState('')
   const [searchText, setSearchText] = useState('')
+  const [previewImage, setPreviewImage] = useState<string | null>(null)
 
   // 同步外部角色变化
   useEffect(() => {
     setRole(props.role)
-    form.setFieldsValue({
+    setFormValues({
       name: props.role.name,
       code: props.role.code,
       gender: props.role.gender,
@@ -69,9 +70,9 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
       return props.roleFile.roles
     }
     const lowerSearch = searchText.toLowerCase()
-    return props.roleFile.roles.filter(r =>
-      r.name.toLowerCase().includes(lowerSearch) ||
-      r.code.toLowerCase().includes(lowerSearch)
+    return props.roleFile.roles.filter(
+      (r) =>
+        r.name.toLowerCase().includes(lowerSearch) || r.code.toLowerCase().includes(lowerSearch)
     )
   }, [props.roleFile.roles, searchText])
 
@@ -84,13 +85,12 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   const handleSave = async (): Promise<void> => {
     setIsSaving(true)
     try {
-      const values = form.getFieldsValue()
       const updatedRole: Role = {
         ...role,
-        name: values.name,
-        code: values.code || '',
-        gender: values.gender || '',
-        birthday: values.birthday || ''
+        name: formValues.name,
+        code: formValues.code || '',
+        gender: formValues.gender || '',
+        birthday: formValues.birthday || ''
       }
 
       const success = await props.onSave(updatedRole)
@@ -142,48 +142,40 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   }
 
   // 上传角色图片
-  const uploadImage: UploadProps = {
-    name: 'file',
-    showUploadList: false,
-    beforeUpload: async (file) => {
-      const isImage = file.type.startsWith('image/')
-      if (!isImage) {
-        message.error('只能上传图片文件！')
-        return false
+  const handleUploadImage = async (file: File): Promise<void> => {
+    if (!file.type.startsWith('image/')) {
+      message.error('只能上传图片文件！')
+      return
+    }
+
+    const ext = file.name.split('.').pop() || 'png'
+    const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`
+    try {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      const result = await window.api.uploadCover(props.rolePath, fileName, file)
+      if (!result) return
+
+      const newImage: RoleImage = {
+        id: generateImageId(),
+        name: file.name.replace(/\.[^.]+$/, ''),
+        path: result
       }
-
-      const ext = file.name.split('.').pop() || 'png'
-      const fileName = `${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${ext}`
-
-      try {
-        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-        // @ts-ignore
-        const result = await window.api.uploadCover(props.rolePath, fileName, file)
-        if (result) {
-          const newImage: RoleImage = {
-            id: generateImageId(),
-            name: file.name.replace(/\.[^.]+$/, ''),
-            path: result
-          }
-          const updatedRole = { ...role, images: [...role.images, newImage] }
-          const success = await props.onSave(updatedRole)
-          if (success) {
-            setRole(updatedRole)
-            message.success('图片上传成功')
-          }
-        }
-      } catch (error) {
-        message.error('图片上传失败')
-        console.error(error)
+      const updatedRole = { ...role, images: [...role.images, newImage] }
+      const success = await props.onSave(updatedRole)
+      if (success) {
+        setRole(updatedRole)
+        message.success('图片上传成功')
       }
-
-      return false
+    } catch (error) {
+      message.error('图片上传失败')
+      console.error(error)
     }
   }
 
   // 删除角色图片
   const handleDeleteImage = async (imageId: string): Promise<void> => {
-    const updatedRole = { ...role, images: role.images.filter(img => img.id !== imageId) }
+    const updatedRole = { ...role, images: role.images.filter((img) => img.id !== imageId) }
     const success = await props.onSave(updatedRole)
     if (success) {
       setRole(updatedRole)
@@ -209,8 +201,12 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
   }
 
   // 更新时间线事件
-  const handleUpdateEvent = async (eventId: string, date: string, description: string): Promise<void> => {
-    const updatedTimeline = role.timeline.map(evt =>
+  const handleUpdateEvent = async (
+    eventId: string,
+    date: string,
+    description: string
+  ): Promise<void> => {
+    const updatedTimeline = role.timeline.map((evt) =>
       evt.id === eventId ? { ...evt, date, description } : evt
     )
     const updatedRole = { ...role, timeline: updatedTimeline }
@@ -223,7 +219,7 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
 
   // 删除时间线事件
   const handleDeleteEvent = async (eventId: string): Promise<void> => {
-    const updatedRole = { ...role, timeline: role.timeline.filter(evt => evt.id !== eventId) }
+    const updatedRole = { ...role, timeline: role.timeline.filter((evt) => evt.id !== eventId) }
     const success = await props.onSave(updatedRole)
     if (success) {
       setRole(updatedRole)
@@ -241,360 +237,451 @@ export const RoleEditor = (props: RoleEditorProps): JSX.Element => {
         key={itemRole.id}
         className={`
           flex items-center gap-2 p-2 cursor-pointer rounded transition-colors
-          ${isActive ? 'bg-blue-100 border border-blue-300' : 'hover:bg-gray-100'}
+          ${isActive ? 'bg-primary/10 border border-primary/30' : 'hover:bg-base-200'}
         `}
         onClick={() => handleSelectRole(itemRole)}
       >
-        <div className='w-8 h-8 bg-gray-300 rounded-full flex items-center justify-center overflow-hidden'>
+        <div className="w-8 h-8 bg-base-300 rounded-full flex items-center justify-center overflow-hidden">
           {itemRole.avatar ? (
             <img
               src={`file://${props.rolePath}/${itemRole.avatar.replace('./', '')}`}
               alt={itemRole.name}
-              className='w-full h-full object-cover'
+              className="w-full h-full object-cover"
             />
           ) : (
-            <UserOutlined className='text-gray-500' />
+            <UserOutlined className="text-base-content/60" />
           )}
         </div>
-        <div className='flex-1 min-w-0'>
-          <div className='font-medium text-sm truncate'>{itemRole.name}</div>
+        <div className="flex-1 min-w-0">
+          <div className="font-medium text-sm truncate">{itemRole.name}</div>
           {itemRole.code && (
-            <div className='text-xs text-gray-500 truncate'>{itemRole.code}</div>
+            <div className="text-xs text-base-content/60 truncate">{itemRole.code}</div>
           )}
         </div>
+        <ModalDialog
+          open={previewImage !== null}
+          title="角色图片预览"
+          onClose={() => setPreviewImage(null)}
+          boxClassName="max-w-5xl"
+        >
+          {previewImage && (
+            <img
+              src={previewImage}
+              alt="角色图片预览"
+              className="max-h-[75vh] w-full object-contain"
+            />
+          )}
+        </ModalDialog>
       </div>
     )
   }
 
   return (
-    <div className='h-full flex bg-gray-50' style={{ height: '100%', overflow: 'hidden' }}>
+    <div className="h-full flex bg-base-200" style={{ height: '100%', overflow: 'hidden' }}>
       {/* 左侧角色列表 */}
-      <div className='w-64 border-r border-gray-200 flex flex-col bg-white'>
+      <div className="w-64 border-r border-base-300 flex flex-col bg-base-100">
         {/* 顶部按钮区 */}
-        <div className='p-2 border-b border-gray-200 flex gap-2'>
-          <Button
-            type='primary'
-            size='small'
-            icon={<PlusOutlined />}
+        <div className="p-2 border-b border-base-300 flex gap-2">
+          <button
+            type="button"
+            className="btn btn-primary btn-sm flex-1"
             onClick={() => props.onAddRole?.()}
-            className='flex-1'
           >
+            <PlusOutlined />
             添加角色
-          </Button>
-          <Button
-            size='small'
-            icon={<SettingOutlined />}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            aria-label="setting"
             onClick={() => props.onOpenSettings?.()}
-          />
+          >
+            <SettingOutlined />
+          </button>
         </div>
 
         {/* 搜索框 */}
-        <div className='p-2 border-b border-gray-200'>
-          <Input
-            placeholder='搜索角色...'
-            prefix={<SearchOutlined className='text-gray-400' />}
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            allowClear
-          />
+        <div className="p-2 border-b border-base-300">
+          <label className="input input-bordered input-sm flex items-center gap-2">
+            <SearchOutlined className="text-base-content/40" />
+            <input
+              type="search"
+              className="grow"
+              placeholder="搜索角色..."
+              value={searchText}
+              onChange={(e) => setSearchText(e.target.value)}
+            />
+          </label>
         </div>
 
         {/* 角色列表 */}
-        <div className='flex-1 overflow-auto'>
+        <div className="flex-1 overflow-auto">
           {filteredRoles.length === 0 ? (
-            <Empty
-              description={searchText ? '未找到匹配的角色' : '暂无角色'}
-              className='mt-8'
-              image={Empty.PRESENTED_IMAGE_SIMPLE}
-            />
-          ) : (
-            <div className='p-2 space-y-1'>
-              {filteredRoles.map(renderRoleItem)}
+            <div className="mt-8 text-center text-sm text-base-content/50">
+              {searchText ? '未找到匹配的角色' : '暂无角色'}
             </div>
+          ) : (
+            <div className="p-2 space-y-1">{filteredRoles.map(renderRoleItem)}</div>
           )}
         </div>
 
         {/* 角色数量 */}
-        <div className='p-2 border-t border-gray-200 text-xs text-gray-500 text-center'>
+        <div className="p-2 border-t border-base-300 text-xs text-base-content/50 text-center">
           共 {props.roleFile.roles.length} 个角色
         </div>
       </div>
 
       {/* 右侧编辑区：宽度随窗口自适应，不再固定限宽居中 */}
-      <div className='flex-1 min-w-0 overflow-y-auto max-h-full'>
-        <div className='w-full p-4 xl:p-6'>
-          <div className='w-full'>
+      <div className="flex-1 min-w-0 overflow-y-auto max-h-full">
+        <div className="w-full p-4 xl:p-6">
+          <div className="w-full">
             {/* 简历样式头部：宽屏左右排列，窄屏自动改为上下排列 */}
-            <Card className='mb-4 shadow-sm'>
-              <div className='flex flex-col gap-4 xl:flex-row xl:gap-6'>
-                {/* 头像 */}
-                <Avatar
-                  novelPath={props.rolePath}
-                  avatarPath={role.avatar}
-                  onChange={async (path) => {
-                    const updatedRole = { ...role, avatar: path }
-                    const success = await props.onSave(updatedRole)
-                    if (success) setRole(updatedRole)
-                  }}
-                  size={140}
-                />
+            <section className="card mb-4 bg-base-100 border border-base-300 shadow-sm">
+              <div className="card-body p-4">
+                <div className="flex flex-col gap-4 xl:flex-row xl:gap-6">
+                  {/* 头像 */}
+                  <Avatar
+                    novelPath={props.rolePath}
+                    avatarPath={role.avatar}
+                    onChange={async (path) => {
+                      const updatedRole = { ...role, avatar: path }
+                      const success = await props.onSave(updatedRole)
+                      if (success) setRole(updatedRole)
+                    }}
+                    size={140}
+                  />
 
-                {/* 基本信息 */}
-                <div className='flex-1'>
-                  <Form form={form} layout='vertical' className='mb-0'>
-                    {/* 姓名/编码：窄屏上下堆叠，宽屏左右排列 */}
-                    <div className='grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_10rem]'>
-                      <Form.Item name='name' label='姓名' className='mb-2 min-w-0' rules={[{ required: true }]}>
-                        <Input placeholder='请输入角色姓名' size='large' />
-                      </Form.Item>
-                      <Form.Item name='code' label='编码' className='mb-2'>
-                        <Input placeholder='自定义编码' />
-                      </Form.Item>
-                    </div>
-
-                    {/* 性别/生日：同样按可用宽度自动换列 */}
-                    <div className='grid grid-cols-1 gap-4 lg:grid-cols-[8rem_minmax(0,1fr)]'>
-                      <Form.Item name='gender' label='性别' className='mb-2'>
-                        <Select
-                          placeholder='选择性别'
-                          allowClear
-                          options={[
-                            { label: '男', value: '男' },
-                            { label: '女', value: '女' },
-                            { label: '其他', value: '其他' }
-                          ]}
+                  {/* 基本信息 */}
+                  <div className="flex-1">
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_10rem]">
+                      <label className="form-control min-w-0">
+                        <span className="label-text mb-1">姓名</span>
+                        <input
+                          className="input input-bordered input-lg"
+                          placeholder="请输入角色姓名"
+                          value={formValues.name}
+                          onChange={(event) =>
+                            setFormValues((values) => ({ ...values, name: event.target.value }))
+                          }
                         />
-                      </Form.Item>
-                      <Form.Item name='birthday' label='生日' className='mb-2 min-w-0'>
-                        <Input placeholder='如: 1999-01-01 或 1999年1月' />
-                      </Form.Item>
+                      </label>
+                      <label className="form-control">
+                        <span className="label-text mb-1">编码</span>
+                        <input
+                          className="input input-bordered"
+                          placeholder="自定义编码"
+                          value={formValues.code}
+                          onChange={(event) =>
+                            setFormValues((values) => ({ ...values, code: event.target.value }))
+                          }
+                        />
+                      </label>
                     </div>
-                  </Form>
+                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[8rem_minmax(0,1fr)]">
+                      <label className="form-control">
+                        <span className="label-text mb-1">性别</span>
+                        <select
+                          className="select select-bordered"
+                          value={formValues.gender}
+                          onChange={(event) =>
+                            setFormValues((values) => ({ ...values, gender: event.target.value }))
+                          }
+                        >
+                          <option value="">选择性别</option>
+                          <option value="男">男</option>
+                          <option value="女">女</option>
+                          <option value="其他">其他</option>
+                        </select>
+                      </label>
+                      <label className="form-control min-w-0">
+                        <span className="label-text mb-1">生日</span>
+                        <input
+                          className="input input-bordered"
+                          placeholder="如: 1999-01-01 或 1999年1月"
+                          value={formValues.birthday}
+                          onChange={(event) =>
+                            setFormValues((values) => ({ ...values, birthday: event.target.value }))
+                          }
+                        />
+                      </label>
+                    </div>
 
-                  {/* 保存按钮 */}
-                  <div className='mt-2'>
-                    <Button
-                      type='primary'
-                      icon={<SaveOutlined />}
-                      onClick={handleSave}
-                      loading={isSaving}
-                    >
-                      保存基本信息
-                    </Button>
+                    {/* 保存按钮 */}
+                    <div className="mt-2">
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handleSave}
+                        disabled={isSaving || !formValues.name.trim()}
+                      >
+                        <SaveOutlined />
+                        {isSaving ? '保存中…' : '保存基本信息'}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </Card>
+            </section>
 
             {/* 属性列表 */}
-            <Card
-              title={
-                <span>
-                  <UserOutlined className='mr-2' />
-                  属性信息
-                </span>
-              }
-              className='mb-4 shadow-sm'
-              extra={
-                <Space>
-                  <Input
-                    placeholder='属性名:单位'
-                    value={newAttributeName}
-                    onChange={(e) => setNewAttributeName(e.target.value)}
-                    onPressEnter={() => handleAddAttribute(newAttributeName, newAttributeValue)}
-                    style={{ width: 150 }}
-                    size='small'
-                  />
-                  <Input
-                    placeholder='属性值'
-                    value={newAttributeValue}
-                    onChange={(e) => setNewAttributeValue(e.target.value)}
-                    onPressEnter={() => handleAddAttribute(newAttributeName, newAttributeValue)}
-                    style={{ width: 120 }}
-                    size='small'
-                  />
-                  <Button
-                    type='primary'
-                    size='small'
-                    icon={<PlusOutlined />}
-                    onClick={() => handleAddAttribute(newAttributeName, newAttributeValue)}
-                  >
-                    添加
-                  </Button>
-                </Space>
-              }
-            >
-              {globalAttributes.length === 0 ? (
-                <div className='text-gray-400 text-center py-8'>
-                  请在角色设置中配置全局属性列表
+            <section className="card mb-4 bg-base-100 border border-base-300 shadow-sm">
+              <div className="card-body p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="card-title text-base">
+                    <UserOutlined />
+                    属性信息
+                  </h2>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      className="input input-bordered input-sm w-36"
+                      placeholder="属性名:单位"
+                      value={newAttributeName}
+                      onChange={(e) => setNewAttributeName(e.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter')
+                          void handleAddAttribute(newAttributeName, newAttributeValue)
+                      }}
+                    />
+                    <input
+                      className="input input-bordered input-sm w-32"
+                      placeholder="属性值"
+                      value={newAttributeValue}
+                      onChange={(e) => setNewAttributeValue(e.target.value)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter')
+                          void handleAddAttribute(newAttributeName, newAttributeValue)
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={() => handleAddAttribute(newAttributeName, newAttributeValue)}
+                    >
+                      <PlusOutlined />
+                      添加
+                    </button>
+                  </div>
                 </div>
-              ) : (
-                // 属性网格：宽屏两列，窄屏一列，避免固定列数被挤压
-                <div className='grid grid-cols-1 gap-4 xl:grid-cols-2'>
-                  {globalAttributes.map((attrDef, index) => {
-                    const attrName = attrDef.split(':')[0]
-                    const attrUnit = attrDef.split(':')[1] || ''
-                    const roleAttr = role.attributes.find(a => a.name === attrName)
+                {globalAttributes.length === 0 ? (
+                  <div className="text-gray-400 text-center py-8">
+                    请在角色设置中配置全局属性列表
+                  </div>
+                ) : (
+                  // 属性网格：宽屏两列，窄屏一列，避免固定列数被挤压
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                    {globalAttributes.map((attrDef, index) => {
+                      const attrName = attrDef.split(':')[0]
+                      const attrUnit = attrDef.split(':')[1] || ''
+                      const roleAttr = role.attributes.find((a) => a.name === attrName)
 
-                    return (
-                      <div key={index} className='flex items-center gap-2 p-2 bg-gray-50 rounded'>
-                        <span className='font-medium w-20'>{attrName}</span>
-                        {editingAttributeIndex === index ? (
-                          <Input
-                            value={roleAttr?.value || ''}
-                            onChange={(e) => handleUpdateAttributeValue(
-                              role.attributes.findIndex(a => a.name === attrName),
-                              e.target.value
-                            )}
-                            onBlur={() => setEditingAttributeIndex(null)}
-                            onPressEnter={() => setEditingAttributeIndex(null)}
-                            autoFocus
-                            size='small'
-                            style={{ flex: 1 }}
-                          />
-                        ) : (
-                          <Input
-                            value={getAttributeDisplayValue({ name: attrName, unit: attrUnit, value: roleAttr?.value })}
-                            readOnly
-                            onClick={() => setEditingAttributeIndex(index)}
-                            style={{ flex: 1 }}
-                            size='small'
-                            className='cursor-pointer'
-                          />
-                        )}
-                        {attrUnit && <span className='text-gray-400 text-sm'>{attrUnit}</span>}
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </Card>
+                      return (
+                        <div
+                          key={index}
+                          className="flex items-center gap-2 p-2 bg-base-200 rounded"
+                        >
+                          <span className="font-medium w-20">{attrName}</span>
+                          {editingAttributeIndex === index ? (
+                            <input
+                              className="input input-bordered input-sm flex-1"
+                              value={roleAttr?.value || ''}
+                              onChange={(e) =>
+                                handleUpdateAttributeValue(
+                                  role.attributes.findIndex((a) => a.name === attrName),
+                                  e.target.value
+                                )
+                              }
+                              onBlur={() => setEditingAttributeIndex(null)}
+                              onKeyDown={(event) => {
+                                if (event.key === 'Enter') setEditingAttributeIndex(null)
+                              }}
+                              autoFocus
+                            />
+                          ) : (
+                            <input
+                              className="input input-bordered input-sm flex-1 cursor-pointer"
+                              value={getAttributeDisplayValue({
+                                name: attrName,
+                                unit: attrUnit,
+                                value: roleAttr?.value
+                              })}
+                              readOnly
+                              onClick={() => setEditingAttributeIndex(index)}
+                            />
+                          )}
+                          {attrUnit && (
+                            <span className="text-base-content/50 text-sm">{attrUnit}</span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            </section>
 
             {/* 角色图片 */}
-            <Card
-              title='角色图片'
-              className='mb-4 shadow-sm'
-              extra={
-                <Upload {...uploadImage}>
-                  <Button type='primary' size='small' icon={<UploadOutlined />}>
+            <section className="card mb-4 bg-base-100 border border-base-300 shadow-sm">
+              <div className="card-body p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="card-title text-base">角色图片</h2>
+                  <label className="btn btn-primary btn-sm">
+                    <UploadOutlined />
                     上传图片
-                  </Button>
-                </Upload>
-              }
-            >
-              {role.images.length === 0 ? (
-                <div className='text-gray-400 text-center py-8'>
-                  暂无图片，点击上方按钮上传
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        if (file) void handleUploadImage(file)
+                        event.target.value = ''
+                      }}
+                    />
+                  </label>
                 </div>
-              ) : (
-                <div className='flex flex-wrap gap-4'>
-                  {role.images.map(img => (
-                    <div key={img.id} className='relative group'>
-                      <Image
-                        src={`file://${props.rolePath}/${img.path.replace('./', '')}`}
-                        alt={img.name}
-                        width={150}
-                        height={200}
-                        className='object-cover rounded'
-                        style={{ objectFit: 'cover' }}
-                      />
-                      <div className='absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center rounded'>
-                        <span className='text-white text-sm mb-2'>{img.name}</span>
-                        <Popconfirm
-                          title='确定删除这张图片?'
-                          onConfirm={() => handleDeleteImage(img.id)}
-                          okText='删除'
-                          cancelText='取消'
-                        >
-                          <Button size='small' danger icon={<DeleteOutlined />}>
+                {role.images.length === 0 ? (
+                  <div className="text-base-content/50 text-center py-8">
+                    暂无图片，点击上方按钮上传
+                  </div>
+                ) : (
+                  <div className="flex flex-wrap gap-4">
+                    {role.images.map((img) => (
+                      <div key={img.id} className="relative group">
+                        <img
+                          src={`file://${props.rolePath}/${img.path.replace('./', '')}`}
+                          alt={img.name}
+                          className="w-[150px] h-[200px] object-cover rounded cursor-zoom-in"
+                          onClick={() =>
+                            setPreviewImage(
+                              `file://${props.rolePath}/${img.path.replace('./', '')}`
+                            )
+                          }
+                        />
+                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col items-center justify-center rounded">
+                          <span className="text-white text-sm mb-2">{img.name}</span>
+                          <button
+                            type="button"
+                            className="btn btn-error btn-sm"
+                            onClick={() => {
+                              if (window.confirm('确定删除这张图片?'))
+                                void handleDeleteImage(img.id)
+                            }}
+                          >
+                            <DeleteOutlined />
                             删除
-                          </Button>
-                        </Popconfirm>
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
 
             {/* 时间线 */}
-            <Card
-              title={
-                <span>
-                  <CalendarOutlined className='mr-2' />
-                  时间线
-                </span>
-              }
-              className='mb-4 shadow-sm'
-              extra={
-                <Button type='primary' size='small' icon={<PlusOutlined />} onClick={handleAddTimelineEvent}>
-                  添加事件
-                </Button>
-              }
-            >
-              {role.timeline.length === 0 ? (
-                <div className='text-gray-400 text-center py-8'>
-                  暂无时间线事件
+            <section className="card mb-4 bg-base-100 border border-base-300 shadow-sm">
+              <div className="card-body p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <h2 className="card-title text-base">
+                    <CalendarOutlined />
+                    时间线
+                  </h2>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    onClick={handleAddTimelineEvent}
+                  >
+                    <PlusOutlined />
+                    添加事件
+                  </button>
                 </div>
-              ) : (
-                <Timeline
-                  items={role.timeline.map(evt => ({
-                    key: evt.id,
-                    color: 'blue',
-                    children: (
-                      <div className='flex items-start gap-2'>
+                {role.timeline.length === 0 ? (
+                  <div className="text-base-content/50 text-center py-8">暂无时间线事件</div>
+                ) : (
+                  <ol className="relative ml-2 border-s border-base-300">
+                    {role.timeline.map((evt) => (
+                      <li key={evt.id} className="mb-6 ms-6 last:mb-0">
+                        <span className="absolute -left-1.5 mt-1.5 h-3 w-3 rounded-full bg-primary ring-4 ring-base-100" />
                         {editingEventId === evt.id ? (
-                          <div className='flex flex-col gap-2'>
-                            <Input
-                              placeholder='时间 (如: 1999 或 1999-01-01 12:00:00)'
+                          <div className="flex flex-col gap-2">
+                            <input
+                              className="input input-bordered input-sm max-w-xs"
+                              placeholder="时间 (如: 1999 或 1999-01-01 12:00:00)"
                               value={editingEventDate}
                               onChange={(e) => setEditingEventDate(e.target.value)}
-                              style={{ width: 200 }}
-                              size='small'
                             />
-                            <Input.TextArea
-                              placeholder='事件描述'
+                            <textarea
+                              className="textarea textarea-bordered textarea-sm"
+                              placeholder="事件描述"
                               value={editingEventDesc}
                               onChange={(e) => setEditingEventDesc(e.target.value)}
                               rows={2}
-                              size='small'
                             />
-                            <Space>
-                              <Button size='small' type='primary' onClick={() => handleUpdateEvent(evt.id, editingEventDate, editingEventDesc)}>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                className="btn btn-primary btn-xs"
+                                onClick={() =>
+                                  handleUpdateEvent(evt.id, editingEventDate, editingEventDesc)
+                                }
+                              >
                                 保存
-                              </Button>
-                              <Button size='small' onClick={() => setEditingEventId(null)}>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-xs"
+                                onClick={() => setEditingEventId(null)}
+                              >
                                 取消
-                              </Button>
-                              <Button size='small' danger icon={<DeleteOutlined />} onClick={() => handleDeleteEvent(evt.id)}>
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-error btn-xs"
+                                onClick={() => handleDeleteEvent(evt.id)}
+                              >
+                                <DeleteOutlined />
                                 删除
-                              </Button>
-                            </Space>
+                              </button>
+                            </div>
                           </div>
                         ) : (
-                          <>
-                            <Space>
-                              <span className='font-medium text-blue-600'>{evt.date || '时间待定'}</span>
-                              <Tooltip title='编辑'>
-                                <Button size='small' icon={<EditOutlined />} onClick={() => {
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-medium text-primary">
+                                {evt.date || '时间待定'}
+                              </span>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs"
+                                title="编辑"
+                                aria-label="编辑时间线事件"
+                                onClick={() => {
                                   setEditingEventId(evt.id)
                                   setEditingEventDate(evt.date)
                                   setEditingEventDesc(evt.description)
-                                }} />
-                              </Tooltip>
-                              <Tooltip title='删除'>
-                                <Button size='small' danger icon={<DeleteOutlined />} onClick={() => handleDeleteEvent(evt.id)} />
-                              </Tooltip>
-                            </Space>
-                            <div className='text-gray-600 mt-1'>{evt.description}</div>
-                          </>
+                                }}
+                              >
+                                <EditOutlined />
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-xs text-error"
+                                title="删除"
+                                aria-label="删除时间线事件"
+                                onClick={() => handleDeleteEvent(evt.id)}
+                              >
+                                <DeleteOutlined />
+                              </button>
+                            </div>
+                            <div className="text-base-content/70 mt-1">{evt.description}</div>
+                          </div>
                         )}
-                      </div>
-                    )
-                  }))}
-                />
-              )}
-            </Card>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </div>
+            </section>
           </div>
         </div>
       </div>

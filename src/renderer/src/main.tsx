@@ -7,6 +7,7 @@ import { CoreProvider } from './providers/CoreProvider'
 import { PluginProvider } from './providers/PluginProvider'
 import { ThemeProvider } from './providers/ThemeProvider'
 import { UpdateNotifier } from './components/UpdateNotifier'
+import { ToastHost } from './components/notifications'
 import { initTheme } from './theme'
 
 import 'allotment/dist/style.css'
@@ -21,6 +22,7 @@ ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
         <PluginProvider>
           <App />
           <UpdateNotifier />
+          <ToastHost />
         </PluginProvider>
       </StrictMode>
     </ThemeProvider>

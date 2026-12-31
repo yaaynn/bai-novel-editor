@@ -1,5 +1,6 @@
-import { JSX, useState } from 'react'
-import { Button, Input, Modal, Popconfirm, Segmented, message } from 'antd'
+import { JSX, useEffect, useState } from 'react'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import { useToolAIWriting } from '../tools/useToolAIWriting'
 import type { VolumeInfo } from '../types/novel'
 
@@ -26,7 +27,8 @@ const AI_ACTIONS: Array<{ value: OutlineAIMode; label: string; instruction: stri
   {
     value: 'check',
     label: '检查逻辑',
-    instruction: '检查当前大纲的逻辑、节奏和人物动机问题，输出问题清单与修改建议，不要直接改写大纲。'
+    instruction:
+      '检查当前大纲的逻辑、节奏和人物动机问题，输出问题清单与修改建议，不要直接改写大纲。'
   }
 ]
 
@@ -62,9 +64,7 @@ function buildVolumeStructure(volumes: VolumeInfo[]): string {
   if (volumes.length === 0) return '暂无卷与章节'
   return volumes
     .map((volume, index) => {
-      const chapters = volume.chapters
-        .map((chapter) => `  - ${chapter.title}`)
-        .join('\n')
+      const chapters = volume.chapters.map((chapter) => `  - ${chapter.title}`).join('\n')
       return `${index + 1}. ${volume.title}\n${chapters || '  - 暂无章节'}`
     })
     .join('\n')
@@ -109,7 +109,15 @@ function buildUserPrompt(options: {
 export const NovelOutlineAI = (props: NovelOutlineAIProps): JSX.Element => {
   const [mode, setMode] = useState<OutlineAIMode>('polish')
   const [instruction, setInstruction] = useState('')
+  const [confirmReplace, setConfirmReplace] = useState(false)
   const ai = useToolAIWriting()
+
+  useEffect(() => {
+    if (props.open) return
+    setMode('polish')
+    setInstruction('')
+    setConfirmReplace(false)
+  }, [props.open])
 
   /** 开始生成 */
   const handleGenerate = (): void => {
@@ -157,78 +165,113 @@ export const NovelOutlineAI = (props: NovelOutlineAIProps): JSX.Element => {
   }
 
   return (
-    <Modal
+    <ModalDialog
       open={props.open}
       title={`AI 大纲助手 · ${props.targetLabel}`}
       width={760}
-      onCancel={handleClose}
-      footer={null}
-      destroyOnHidden
+      onClose={handleClose}
     >
-      <div className='flex flex-col gap-3'>
-        <div className='text-xs text-gray-500'>
+      <div className="flex flex-col gap-3">
+        <div className="text-xs text-ai-muted">
           根据小说信息与已有大纲生成内容，结果不会自动覆盖当前大纲。
         </div>
 
         {/* 生成动作 */}
-        <Segmented
-          value={mode}
-          onChange={(value) => setMode(value as OutlineAIMode)}
-          options={AI_ACTIONS.map((item) => ({ label: item.label, value: item.value }))}
-        />
+        <div className="join w-fit" role="group" aria-label="大纲生成方式">
+          {AI_ACTIONS.map((item) => (
+            <button
+              key={item.value}
+              type="button"
+              className={`btn btn-sm join-item ${mode === item.value ? 'btn-active' : ''}`}
+              aria-pressed={mode === item.value}
+              onClick={() => setMode(item.value)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
 
         {/* 自定义要求 */}
-        <Input.TextArea
+        <textarea
+          className="textarea textarea-sm w-full"
+          aria-label="补充生成要求"
           value={instruction}
           onChange={(event) => setInstruction(event.target.value)}
-          placeholder='可选：补充本次生成要求，例如“重点写主角与管家的对峙”'
-          autoSize={{ minRows: 2, maxRows: 4 }}
+          placeholder="可选：补充本次生成要求，例如“重点写主角与管家的对峙”"
+          rows={3}
         />
 
-        <div className='flex items-center justify-between'>
-          <div className='text-xs text-gray-400'>使用默认 AI 配置</div>
+        <div className="flex items-center justify-between">
+          <div className="text-xs text-ai-muted">使用默认 AI 配置</div>
           {ai.streaming ? (
-            <Button danger onClick={ai.cancel}>
+            <button type="button" className="btn btn-error btn-sm" onClick={ai.cancel}>
               停止生成
-            </Button>
+            </button>
           ) : (
-            <Button type='primary' onClick={handleGenerate}>
+            <button type="button" className="btn btn-primary btn-sm" onClick={handleGenerate}>
               开始生成
-            </Button>
+            </button>
           )}
         </div>
 
         {/* 流式结果 */}
-        <Input.TextArea
+        <textarea
+          className="textarea textarea-sm w-full"
+          aria-label="生成结果"
           value={ai.streamText}
           readOnly
-          placeholder='生成结果会显示在这里'
-          autoSize={{ minRows: 10, maxRows: 16 }}
+          placeholder="生成结果会显示在这里"
+          rows={12}
         />
 
-        <div className='flex items-center justify-end gap-2'>
-          <Button onClick={handleClose}>关闭</Button>
+        <div className="flex items-center justify-end gap-2">
+          <button type="button" className="btn btn-sm" onClick={handleClose}>
+            关闭
+          </button>
           {mode !== 'check' ? (
-            <Popconfirm
-              title='替换当前大纲'
-              description='将用 AI 结果覆盖当前目标的大纲，确定替换吗？'
-              okText='替换'
-              cancelText='取消'
-              onConfirm={handleReplace}
+            <button
+              type="button"
+              className="btn btn-sm"
               disabled={ai.streaming || !ai.streamText.trim()}
+              onClick={() => setConfirmReplace(true)}
             >
-              <Button disabled={ai.streaming || !ai.streamText.trim()}>替换当前大纲</Button>
-            </Popconfirm>
+              替换当前大纲
+            </button>
           ) : null}
-          <Button
-            type='primary'
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
             disabled={ai.streaming || !ai.streamText.trim()}
             onClick={handleInsert}
           >
             插入到光标
-          </Button>
+          </button>
         </div>
       </div>
-    </Modal>
+      <ModalDialog
+        open={confirmReplace}
+        title="替换当前大纲"
+        onClose={() => setConfirmReplace(false)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setConfirmReplace(false)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-error btn-sm"
+              onClick={() => {
+                handleReplace()
+                setConfirmReplace(false)
+              }}
+            >
+              替换
+            </button>
+          </>
+        }
+      >
+        <p>将用 AI 结果覆盖当前目标的大纲，确定替换吗？</p>
+      </ModalDialog>
+    </ModalDialog>
   )
 }

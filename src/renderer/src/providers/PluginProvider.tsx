@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type JSX, type ReactNode } from 'react'
-import { message } from 'antd'
+import { message } from '../components/notifications'
 import type { PluginListResult } from '../../../utils/plugins'
 import { useCore } from './CoreProvider'
 import { PluginContext, type PluginContextValue } from './plugin-context'

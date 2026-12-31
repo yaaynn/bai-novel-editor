@@ -1,5 +1,4 @@
-@import "base.css";
-
+@import 'base.css';
 
 .container-body {
   width: 100%;
@@ -9,7 +8,20 @@
 }
 
 * {
-  font-family: '得意黑',-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Helvetica Neue',Arial,'Noto Sans',sans-serif,'Apple Color Emoji','Segoe UI Emoji','Segoe UI Symbol','Noto Color Emoji' !important;
+  font-family:
+    '得意黑',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    'Helvetica Neue',
+    Arial,
+    'Noto Sans',
+    sans-serif,
+    'Apple Color Emoji',
+    'Segoe UI Emoji',
+    'Segoe UI Symbol',
+    'Noto Color Emoji' !important;
 }
 
 /* antd 6 Tabs：内容区撑满剩余高度，避免编辑器等页面下方留白 */
@@ -30,7 +42,9 @@
       border: 0;
       border-radius: 6px 6px 0 0;
       background: transparent;
-      transition: color 160ms ease, background 160ms ease;
+      transition:
+        color 160ms ease,
+        background 160ms ease;
 
       &:hover {
         background: var(--ne-editor-primary-soft);
@@ -59,18 +73,6 @@
   }
 }
 
-/* 底部工具栏 Tabs：保留导航间距（满高由上方 .ant-tabs.h-full 统一处理） */
-.ants-tabs-content-full {
-  .ant-tabs-nav {
-    margin-bottom: 4px;
-    height: 38px;
-  }
-
-  .ant-tabs-tab {
-    height: 38px;
-  }
-}
-
 /* 顶部菜单：保持紧凑，避免在编辑界面中形成第二视觉标题 */
 [data-testid='top-menu'] summary {
   height: 32px;
@@ -92,7 +94,9 @@
 .sash-module_sash__-4OJg {
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
-  transition: border-color 150ms ease, background 150ms ease;
+  transition:
+    border-color 150ms ease,
+    background 150ms ease;
 
   &:hover,
   &[class*='active'] {
@@ -138,8 +142,7 @@
 }
 
 .ne-empty-state {
-  background:
-    radial-gradient(circle at 50% 42%, var(--ne-editor-primary-soft), transparent 24%);
+  background: radial-gradient(circle at 50% 42%, var(--ne-editor-primary-soft), transparent 24%);
 }
 
 [data-theme='dark'] .ant-tree,

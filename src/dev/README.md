@@ -8,29 +8,16 @@ JSX Outline. Alternatively, you can insert components from the palette using cod
 `⌘ N`).
 
 Add components to the palette using `Add to React Palette` intention or via palette editor (look for the corresponding
-link in `palette.tsx`). There are some ready-to-use palettes for popular React libraries which are published as npm
-packages and can be added as a dependency:
+link in `palette.tsx`):
 
 ```jsx
-import AntdPalette from "@react-buddy/palette-antd";
-import ReactIntlPalette from "@react-buddy/palette-react-intl";
+import { Category, Component, Palette, Variant } from "@react-buddy/ide-toolbox";
 
 export const PaletteTree = () => (
   <Palette>
-    <AntdPalette/>
-    <ReactIntlPalette/>
-    <Category name="App templates">
-      <Component name="Card">
-        <Variant name="Loading">
-          <Card title="Card title">
-            <Skeleton loading={true} avatar active>
-                Card content
-            </Skeleton>
-          </Card>
-        </Variant>
-      </Component>
-      <Component name="Form">
-        <Variant proto={FormTemplate}/>
+    <Category name="App">
+      <Component name="Loader">
+        <Variant><span className="loading loading-spinner" /></Variant>
       </Component>
     </Category>
   </Palette>

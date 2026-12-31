@@ -52,11 +52,7 @@ export const TopMenu = (props: TopMenuProps): JSX.Element => {
     >
       <div className='flex flex-1 items-center gap-1'>
         {props.menuItems.map((menuItem) => {
-          const menu = menuItem as {
-            key?: string | number
-            label?: unknown
-            children?: MenuItem[]
-          }
+          const menu = menuItem
 
           // 只有带子项的菜单才渲染下拉
           if (!menu.children || menu.children.length === 0) {
@@ -75,14 +71,8 @@ export const TopMenu = (props: TopMenuProps): JSX.Element => {
               </summary>
               <ul className='dropdown-content menu bg-base-100 rounded-box z-[100] mt-1 w-52 p-2 shadow-lg border border-base-300'>
                 {menu.children.map((child, index) => {
-                  const item = child as {
-                    key?: string | number
-                    label?: unknown
-                    type?: 'divider'
-                  }
-
                   // 分隔线不需要点击处理
-                  if (item.type === 'divider') {
+                  if ('type' in child) {
                     return (
                       <li key={`divider-${index}`}>
                         <div className='my-1 h-px bg-base-300' />
@@ -90,7 +80,7 @@ export const TopMenu = (props: TopMenuProps): JSX.Element => {
                     )
                   }
 
-                  const key = String(item.key)
+                  const key = child.key
                   return (
                     <li key={key}>
                       <button
@@ -101,7 +91,7 @@ export const TopMenu = (props: TopMenuProps): JSX.Element => {
                           props.onMenuClick?.(key)
                         }}
                       >
-                        {String(item.label)}
+                        {String(child.label)}
                       </button>
                     </li>
                   )

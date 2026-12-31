@@ -1,5 +1,4 @@
 import {
-  DownOutlined,
   FolderOutlined,
   FolderOpenOutlined,
   LoadingOutlined,
@@ -12,11 +11,12 @@ import {
   FileTextOutlined,
   BookOutlined,
   ReloadOutlined
-} from '@ant-design/icons'
-import Tree from 'antd/es/tree/Tree'
-import { JSX, useEffect, useState } from 'react'
-import { Spin, TreeDataNode, Tooltip, message, Modal, Input, TreeProps } from 'antd'
+} from './icons'
+import { JSX, useEffect, useState, type MouseEvent } from 'react'
+import { message } from './notifications'
 import { useCore } from '../providers/CoreProvider'
+import type { FileTreeDataNode } from '../../../utils/file-tree'
+import { ModalDialog } from './ModalDialog'
 import { ContextMenu } from './ContextMenu'
 import { ThemeToggle } from './ThemeToggle'
 import { ContextMenuItem } from './ContextMenu/ContextMenuItem'
@@ -96,9 +96,8 @@ export function getFileType(filename: string): FileType | 'folder' | 'other' {
 }
 
 // 自定义树节点数据
-export interface ExplorerTreeNode extends TreeDataNode {
+export interface ExplorerTreeNode extends FileTreeDataNode {
   isLeaf?: boolean
-  title?: string | JSX.Element
   isChapterFolder?: boolean
   isNovel?: boolean
 }
@@ -126,7 +125,7 @@ interface ExplorerMenuItem {
 }
 
 export interface ExplorerProps {
-  fileTreeDataNode: TreeDataNode[]
+  fileTreeDataNode: FileTreeDataNode[]
   workspacePath?: string
   onChangeWorkspace?: () => void
   onRefresh?: () => void
@@ -186,21 +185,18 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   // 点击节点
-  const handleSelect: TreeProps['onSelect'] = (_, info) => {
-    const node = info.node as ExplorerTreeNode
+  const handleSelect = (node: ExplorerTreeNode): void => {
     const nodeKey = String(node.key)
 
     // 点击普通文件夹名称也切换展开/收起；章节文件夹、小说保持点击打开
     if (!node.isLeaf && !node.isNovel && !node.isChapterFolder) {
       setExpandedKeys((keys) =>
-        keys.includes(nodeKey)
-          ? keys.filter((key) => key !== nodeKey)
-          : [...keys, nodeKey]
+        keys.includes(nodeKey) ? keys.filter((key) => key !== nodeKey) : [...keys, nodeKey]
       )
     }
 
-    if (info.selected) {
-      const nodeTitle = node.title as string
+    {
+      const nodeTitle = node.title
 
       // 检查是否为章节文件夹
       if (node.isChapterFolder || node.isNovel) {
@@ -217,21 +213,26 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         core.bus.emit('explorer:open-role', node.key as string)
         return
       }
+      const fileTreeNode: FileTreeDataNode = {
+        title: nodeTitle,
+        key: String(node.key),
+        isLeaf: node.isLeaf,
+        isChapterFolder: node.isChapterFolder
+      }
       if (node.isLeaf) {
-        core.bus.emit('explorer:file:click', node)
+        core.bus.emit('explorer:file:click', fileTreeNode)
       } else {
-        core.bus.emit('explorer:directory:click', node)
+        core.bus.emit('explorer:directory:click', fileTreeNode)
       }
     }
   }
 
   // 右键点击
-  const handleRightClick: TreeProps['onRightClick'] = (info) => {
-    info.event.preventDefault()
-    const node = info.node as ExplorerTreeNode
+  const handleRightClick = (event: MouseEvent, node: ExplorerTreeNode): void => {
+    event.preventDefault()
     setContextMenu({
       visible: true,
-      position: { x: info.event.clientX, y: info.event.clientY },
+      position: { x: event.clientX, y: event.clientY },
       targetNode: node
     })
   }
@@ -277,13 +278,26 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
         // 创建新的 .role 文件
         // 确保文件名以 .role 结尾
         const fileName = name.endsWith('.role') ? name : `${name}.role`
-        const roleFileContent = JSON.stringify({
-          name: name.replace(/\.role$/, ''),
-          description: '',
-          attributes: ['身高:cm', '体重:kg', '血型:', '星座:', '民族:', '籍贯:', '职业:', '爱好:'],
-          roles: [],
-          currentRoleId: undefined
-        }, null, 2)
+        const roleFileContent = JSON.stringify(
+          {
+            name: name.replace(/\.role$/, ''),
+            description: '',
+            attributes: [
+              '身高:cm',
+              '体重:kg',
+              '血型:',
+              '星座:',
+              '民族:',
+              '籍贯:',
+              '职业:',
+              '爱好:'
+            ],
+            roles: [],
+            currentRoleId: undefined
+          },
+          null,
+          2
+        )
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
         const fileResult = await window.api.createFile(targetPath, fileName, roleFileContent)
@@ -333,33 +347,31 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     const name = contextMenu.targetNode.title?.toString() || '文件'
     const key = contextMenu.targetNode.key as string
 
-    Modal.confirm({
-      title: '确认删除',
-      content: `确定要删除 "${name}" 吗？${contextMenu.targetNode.isLeaf ? '' : '（文件夹内的所有内容也会被删除）'}`,
-      okText: '删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: async () => {
-        setIsLoading(true)
-        try {
-          // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-          // @ts-ignore
-          const result = await window.api.deletePath(key)
-          if (result) {
-            message.success('删除成功')
-            props.onRefresh?.()
-          } else {
-            message.error('删除失败')
-          }
-        } finally {
-          setIsLoading(false)
-          closeContextMenu()
+    if (
+      !window.confirm(
+        `确定要删除 "${name}" 吗？${contextMenu.targetNode.isLeaf ? '' : '（文件夹内的所有内容也会被删除）'}`
+      )
+    ) {
+      closeContextMenu()
+      return
+    }
+    {
+      setIsLoading(true)
+      try {
+        // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+        // @ts-ignore
+        const result = await window.api.deletePath(key)
+        if (result) {
+          message.success('删除成功')
+          props.onRefresh?.()
+        } else {
+          message.error('删除失败')
         }
-      },
-      onCancel: () => {
+      } finally {
+        setIsLoading(false)
         closeContextMenu()
       }
-    })
+    }
   }
 
   // 重命名
@@ -430,28 +442,27 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
   }
 
   // 自定义树节点渲染 - 添加图标
-  const customTitleRender: TreeProps['titleRender'] = (nodeData) => {
-    const node = nodeData as ExplorerTreeNode
-    const title = node.title as string
-    const isFolder = !nodeData.isLeaf
+  const customTitleRender = (node: ExplorerTreeNode): JSX.Element => {
+    const title = node.title
+    const isFolder = !node.isLeaf
 
     if (isFolder) {
       // 检查是否为章节文件夹（通过 isChapterFolder 属性）
       if (node.isChapterFolder) {
         return (
-          <div className='flex items-center gap-2'>
-            <BookOutlined className='text-cyan-500' />
-            <span className='font-medium text-cyan-600'>{title}</span>
+          <div className="flex items-center gap-2">
+            <BookOutlined className="text-cyan-500" />
+            <span className="font-medium text-cyan-600">{title}</span>
           </div>
         )
       }
-      const isExpanded = expandedKeys.includes(String(nodeData.key))
+      const isExpanded = expandedKeys.includes(String(node.key))
       return (
-        <div className='flex items-center gap-2'>
+        <div className="flex items-center gap-2">
           {isExpanded ? (
-            <FolderOpenOutlined className='text-yellow-500' />
+            <FolderOpenOutlined className="text-yellow-500" />
           ) : (
-            <FolderOutlined className='text-yellow-500' />
+            <FolderOutlined className="text-yellow-500" />
           )}
           <span>{title}</span>
         </div>
@@ -462,8 +473,8 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     const fileType = getFileType(title)
     if (fileType === 'other') {
       return (
-        <div className='flex items-center gap-2'>
-          <FileTextOutlined className='text-gray-400' />
+        <div className="flex items-center gap-2">
+          <FileTextOutlined className="text-gray-400" />
           <span>{title}</span>
         </div>
       )
@@ -471,12 +482,65 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
 
     const config = FILE_TYPES[fileType]
     return (
-      <div className='flex items-center gap-2'>
+      <div className="flex items-center gap-2">
         <span style={{ color: config.color }}>{config.icon}</span>
         <span>{title}</span>
       </div>
     )
   }
+
+  const renderTreeNodes = (nodes: ExplorerTreeNode[], depth = 0): JSX.Element => (
+    <ul
+      role={depth === 0 ? 'tree' : 'group'}
+      className={depth === 0 ? 'space-y-0.5' : 'ml-4 space-y-0.5 border-l border-base-300 pl-2'}
+    >
+      {nodes.map((node) => {
+        const key = String(node.key)
+        const expanded = expandedKeys.includes(key)
+        const isFolder = !node.isLeaf
+        return (
+          <li key={key}>
+            <div
+              className="flex min-w-0 items-center rounded hover:bg-base-200"
+              onContextMenu={(event) => handleRightClick(event, node)}
+            >
+              {isFolder ? (
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs btn-square shrink-0"
+                  aria-label={`${expanded ? '收起' : '展开'}${node.title}`}
+                  aria-expanded={expanded}
+                  onClick={() =>
+                    setExpandedKeys((keys) =>
+                      expanded ? keys.filter((item) => item !== key) : [...keys, key]
+                    )
+                  }
+                >
+                  <span className={`transition-transform ${expanded ? 'rotate-90' : ''}`}>›</span>
+                </button>
+              ) : (
+                <span className="w-7 shrink-0" />
+              )}
+              <button
+                type="button"
+                role="treeitem"
+                aria-expanded={isFolder ? expanded : undefined}
+                className="flex min-w-0 flex-1 items-center gap-2 truncate py-1 pr-2 text-left text-sm"
+                onClick={() => handleSelect(node)}
+              >
+                {customTitleRender(node)}
+              </button>
+            </div>
+            {isFolder &&
+              expanded &&
+              node.children &&
+              node.children.length > 0 &&
+              renderTreeNodes(node.children, depth + 1)}
+          </li>
+        )
+      })}
+    </ul>
+  )
 
   // 右键菜单项
   const getMenuItems = (): ExplorerMenuItem[] => {
@@ -489,10 +553,30 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     if (isFolder && !isChapterFolder) {
       // 普通文件夹
       items.push(
-        { key: 'newFile', icon: <FileTextOutlined />, title: '新建文件', onClick: () => openNewItemModal('file') },
-        { key: 'newFolder', icon: <FolderOpenOutlined />, title: '新建文件夹', onClick: () => openNewItemModal('folder') },
-        { key: 'newNovel', icon: <BookOutlined />, title: '新建小说', onClick: () => openNewItemModal('novel') },
-        { key: 'newRole', icon: <UserOutlined />, title: '新建角色文件', onClick: () => openNewItemModal('role') }
+        {
+          key: 'newFile',
+          icon: <FileTextOutlined />,
+          title: '新建文件',
+          onClick: () => openNewItemModal('file')
+        },
+        {
+          key: 'newFolder',
+          icon: <FolderOpenOutlined />,
+          title: '新建文件夹',
+          onClick: () => openNewItemModal('folder')
+        },
+        {
+          key: 'newNovel',
+          icon: <BookOutlined />,
+          title: '新建小说',
+          onClick: () => openNewItemModal('novel')
+        },
+        {
+          key: 'newRole',
+          icon: <UserOutlined />,
+          title: '新建角色文件',
+          onClick: () => openNewItemModal('role')
+        }
       )
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
@@ -500,38 +584,62 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
     if (isChapterFolder) {
       // 章节文件夹
       items.push(
-        { key: 'openNovel', icon: <BookOutlined />, title: '打开小说', onClick: () => props.onOpenNovel?.(contextMenu.targetNode!.key as string) },
-        { key: 'novelSettings', icon: <FileTextOutlined />, title: '小说设置', onClick: handleOpenSettings }
+        {
+          key: 'openNovel',
+          icon: <BookOutlined />,
+          title: '打开小说',
+          onClick: () => props.onOpenNovel?.(contextMenu.targetNode!.key as string)
+        },
+        {
+          key: 'novelSettings',
+          icon: <FileTextOutlined />,
+          title: '小说设置',
+          onClick: handleOpenSettings
+        }
       )
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
 
     if (isRoleFile) {
       // .role 文件
-      items.push(
-        { key: 'openRole', icon: <UserOutlined />, title: '打开角色', onClick: () => {
+      items.push({
+        key: 'openRole',
+        icon: <UserOutlined />,
+        title: '打开角色',
+        onClick: () => {
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
           // @ts-ignore
           core.bus.emit('explorer:open-role', contextMenu.targetNode!.key as string)
-        }}
-      )
+        }
+      })
       items.push({ key: 'sep1', icon: <></>, title: '-', onClick: () => {} })
     }
 
     items.push(
       { key: 'rename', icon: <FileTextOutlined />, title: '重命名', onClick: handleRename },
-      { key: 'delete', icon: <FileTextOutlined />, title: '删除', onClick: handleDelete, danger: true }
+      {
+        key: 'delete',
+        icon: <FileTextOutlined />,
+        title: '删除',
+        onClick: handleDelete,
+        danger: true
+      }
     )
     items.push({ key: 'sep2', icon: <></>, title: '-', onClick: () => {} })
-    items.push({ key: 'openInExplorer', icon: <FolderOpenOutlined />, title: '在文件资源管理器中打开', onClick: handleOpenInExplorer })
+    items.push({
+      key: 'openInExplorer',
+      icon: <FolderOpenOutlined />,
+      title: '在文件资源管理器中打开',
+      onClick: handleOpenInExplorer
+    })
 
     return items
   }
 
   return (
     <div
-      data-testid='resource-explorer'
-      className='h-full w-full relative box-border flex flex-col bg-base-100'
+      data-testid="resource-explorer"
+      className="h-full w-full relative box-border flex flex-col bg-base-100"
     >
       {/* 右键菜单 */}
       <ContextMenu
@@ -541,7 +649,7 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       >
         {getMenuItems().map((item) =>
           item.title === '-' ? (
-            <ContextMenuItem key={item.key} type='line' />
+            <ContextMenuItem key={item.key} type="line" />
           ) : (
             <ContextMenuItem
               key={item.key}
@@ -554,59 +662,61 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       </ContextMenu>
 
       {/* 工作区头部 */}
-      <div className='h-11 pl-3 pr-2 border-b border-base-300 bg-base-100 flex items-center justify-between gap-2 shrink-0'>
-        <div className='flex min-w-0 items-center overflow-hidden'>
-          <span className='font-semibold text-base-content shrink-0'>资源管理器</span>
+      <div className="h-11 pl-3 pr-2 border-b border-base-300 bg-base-100 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex min-w-0 items-center overflow-hidden">
+          <span className="font-semibold text-base-content shrink-0">资源管理器</span>
           {props.workspacePath && (
             <span
-              className='ml-2 text-xs text-base-content/60 truncate max-w-[150px]'
+              className="ml-2 text-xs text-base-content/60 truncate max-w-[150px]"
               title={props.workspacePath}
             >
               {props.workspacePath.split(/[/\\]/).pop()}
             </span>
           )}
         </div>
-        <div className='flex shrink-0 items-center'>
+        <div className="flex shrink-0 items-center">
           {/* macOS 没有顶部菜单，主题切换放在资源管理器头部 */}
           <ThemeToggle />
           {props.onRefresh && (
-            <Tooltip title='刷新资源'>
-              <button
-                type='button'
-                className='btn btn-ghost btn-sm btn-circle text-base-content/60'
-                aria-label='刷新资源'
-                onClick={() => props.onRefresh?.()}
-              >
-                <ReloadOutlined />
-              </button>
-            </Tooltip>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-circle text-base-content/60"
+              title="刷新资源"
+              aria-label="刷新资源"
+              onClick={() => props.onRefresh?.()}
+            >
+              <ReloadOutlined />
+            </button>
           )}
-          <Tooltip title='切换工作区'>
-            <SwapOutlined
-              className='mr-1 cursor-pointer text-base-content/60 hover:text-primary transition-colors'
-              onClick={() => props.onChangeWorkspace?.()}
-            />
-          </Tooltip>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-circle text-base-content/60"
+            title="切换工作区"
+            aria-label="切换工作区"
+            onClick={() => props.onChangeWorkspace?.()}
+          >
+            <SwapOutlined />
+          </button>
         </div>
       </div>
 
       {/* 设定类型入口：只保留可点击进入设定库的类型，不再展示小说/文件夹图例 */}
-      <div className='px-2 py-1.5 border-b border-base-300 bg-base-200/40 flex flex-wrap gap-1 text-xs shrink-0'>
+      <div className="px-2 py-1.5 border-b border-base-300 bg-base-200/40 flex flex-wrap gap-1 text-xs shrink-0">
         {Object.entries(FILE_TYPES).map(([type, config]) => {
           const loreType = LORE_TYPE_BY_FILE_TYPE[type as FileType]
           // 小说类型没有对应的设定库分类，不再作为入口展示
           if (!loreType) return null
           return (
-            <Tooltip key={type} title={`打开设定库 · ${config.label}`}>
-              <button
-                type='button'
-                className='flex h-7 items-center gap-1.5 rounded-md px-2 text-base-content/60 hover:bg-base-100 hover:text-primary hover:shadow-sm transition-all'
-                onClick={() => core.bus.emit('lore:open', { type: loreType })}
-              >
-                <span style={{ color: config.color }}>{config.icon}</span>
-                <span>{config.label}</span>
-              </button>
-            </Tooltip>
+            <button
+              key={type}
+              type="button"
+              title={`打开设定库 · ${config.label}`}
+              className="flex h-7 items-center gap-1.5 rounded-md px-2 text-base-content/60 hover:bg-base-100 hover:text-primary hover:shadow-sm transition-all"
+              onClick={() => core.bus.emit('lore:open', { type: loreType })}
+            >
+              <span style={{ color: config.color }}>{config.icon}</span>
+              <span>{config.label}</span>
+            </button>
           )
         })}
       </div>
@@ -614,99 +724,129 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
       {/* 文件树：使用 flex 自适应剩余高度，图例换行时自动下移，避免遮挡 */}
       <div className={'flex-1 min-h-0 box-border pt-1 pb-1 overflow-auto'}>
         {!props.fileTreeDataNode || props.fileTreeDataNode.length == 0 ? (
-          <div className='h-full w-full flex justify-center items-center bg-base-100'>
-            <Spin indicator={<LoadingOutlined spin />} size='large' />
+          <div className="h-full w-full flex justify-center items-center bg-base-100">
+            <LoadingOutlined className="animate-spin text-3xl" />
           </div>
         ) : (
-          <Tree
-            className={'w-full'}
-            showLine
-            // 展开时箭头向下，收起时向右，避免图标状态不变
-            switcherIcon={({ expanded }) => <DownOutlined rotate={expanded ? 0 : -90} />}
-            treeData={props.fileTreeDataNode}
-            // 受控展开：点击文件夹名称与箭头都能展开/收起
-            expandedKeys={expandedKeys}
-            onSelect={handleSelect}
-            onRightClick={handleRightClick}
-            onExpand={(keys) => setExpandedKeys(keys.map(String))}
-            titleRender={customTitleRender}
-          />
+          renderTreeNodes(props.fileTreeDataNode)
         )}
       </div>
 
       {/* 新建文件/文件夹弹窗 */}
-      <Modal
+      <ModalDialog
         title={
           newFileModal.type === 'file'
             ? '新建文件'
             : newFileModal.type === 'novel'
-            ? '新建小说'
-            : newFileModal.type === 'role'
-            ? '新建角色库'
-            : '新建文件夹'
+              ? '新建小说'
+              : newFileModal.type === 'role'
+                ? '新建角色库'
+                : '新建文件夹'
         }
         open={newFileModal.visible}
-        onOk={confirmNewItem}
-        onCancel={() => {
+        onClose={() => {
           setNewFileModal((prev) => ({ ...prev, visible: false }))
           setNewFileName('')
         }}
-        confirmLoading={isLoading}
-        okText='创建'
-        cancelText='取消'
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setNewFileModal((prev) => ({ ...prev, visible: false }))
+                setNewFileName('')
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isLoading || !newFileName.trim()}
+              onClick={() => void confirmNewItem()}
+            >
+              {isLoading ? '创建中…' : '创建'}
+            </button>
+          </>
+        }
       >
-        <div className='py-4'>
-          <Input
+        <div className="py-4">
+          <input
+            className="input input-bordered w-full"
             placeholder={
               newFileModal.type === 'file'
                 ? '请输入文件名（默认 .role）'
                 : newFileModal.type === 'novel'
-                ? '请输入小说名称'
-                : newFileModal.type === 'role'
-                ? '请输入角色库名称'
-                : '请输入文件夹名称'
+                  ? '请输入小说名称'
+                  : newFileModal.type === 'role'
+                    ? '请输入角色库名称'
+                    : '请输入文件夹名称'
             }
             value={newFileName}
             onChange={(e) => setNewFileName(e.target.value)}
-            onPressEnter={confirmNewItem}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void confirmNewItem()
+            }}
             autoFocus
           />
           {newFileModal.type === 'novel' && (
-            <p className='mt-2 text-sm text-gray-500'>
+            <p className="mt-2 text-sm text-base-content/60">
               小说文件夹会包含 .chapter 文件用于记录章节信息
             </p>
           )}
           {newFileModal.type === 'role' && (
-            <p className='mt-2 text-sm text-gray-500'>
+            <p className="mt-2 text-sm text-base-content/60">
               角色库文件夹会包含 .role 文件用于记录角色信息
             </p>
           )}
         </div>
-      </Modal>
+      </ModalDialog>
 
       {/* 重命名弹窗 */}
-      <Modal
-        title='重命名'
+      <ModalDialog
+        title="重命名"
         open={renameModal.visible}
-        onOk={confirmRename}
-        onCancel={() => {
+        onClose={() => {
           setRenameModal({ visible: false, oldName: '' })
           setRenameValue('')
         }}
-        confirmLoading={isLoading}
-        okText='确定'
-        cancelText='取消'
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                setRenameModal({ visible: false, oldName: '' })
+                setRenameValue('')
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={isLoading || !renameValue.trim()}
+              onClick={() => void confirmRename()}
+            >
+              {isLoading ? '保存中…' : '确定'}
+            </button>
+          </>
+        }
       >
-        <div className='py-4'>
-          <Input
-            placeholder='请输入新名称'
+        <div className="py-4">
+          <input
+            className="input input-bordered w-full"
+            placeholder="请输入新名称"
             value={renameValue}
             onChange={(e) => setRenameValue(e.target.value)}
-            onPressEnter={confirmRename}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') void confirmRename()
+            }}
             autoFocus
           />
         </div>
-      </Modal>
+      </ModalDialog>
 
       {/* 小说设置弹窗 */}
       <NovelSettings

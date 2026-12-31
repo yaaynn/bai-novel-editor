@@ -1,16 +1,6 @@
 import { JSX, useEffect, useState } from 'react'
-import {
-  TeamOutlined,
-  PlusOutlined,
-  DeleteOutlined,
-  EditOutlined,
-  SettingOutlined,
-  ReloadOutlined,
-  CloseOutlined,
-  UserOutlined
-} from '@ant-design/icons'
-import { Button, Tooltip, message, Input, Modal, Dropdown } from 'antd'
-import type { MenuProps } from 'antd'
+import { ModalDialog } from './ModalDialog'
+import { message } from './notifications'
 import { Role, RoleFile, createDefaultRole } from '../types/role'
 import { RoleCard } from './RoleCard'
 
@@ -30,6 +20,10 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
   const [editingRoleId, setEditingRoleId] = useState<string | null>(null)
   const [editingRoleName, setEditingRoleName] = useState('')
   const [rolePath, setRolePath] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Role | null>(null)
+  const [contextMenu, setContextMenu] = useState<{ roleId: string; x: number; y: number } | null>(
+    null
+  )
 
   // 加载角色数据
   useEffect(() => {
@@ -60,7 +54,10 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
     try {
       // eslint-disable-next-line @typescript-eslint/ban-ts-comment
       // @ts-ignore
-      const success = await window.api.updateChapterFile(props.roleFilePath, JSON.stringify(data, null, 2))
+      const success = await window.api.updateChapterFile(
+        props.roleFilePath,
+        JSON.stringify(data, null, 2)
+      )
       if (success) {
         setRoleData(data)
       }
@@ -92,32 +89,25 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
 
   // 删除角色
   const handleDeleteRole = async (roleId: string): Promise<void> => {
-    const role = roleData?.roles.find(r => r.id === roleId)
+    const role = roleData?.roles.find((r) => r.id === roleId)
     if (!role) return
+    setDeleteTarget(role)
+  }
 
-    Modal.confirm({
-      title: '确认删除',
-      content: `确定要删除角色 "${role.name}" 吗？`,
-      okText: '删除',
-      okType: 'danger',
-      cancelText: '取消',
-      onOk: async () => {
-        if (!roleData) return
-        const updatedData = {
-          ...roleData,
-          roles: roleData.roles.filter(r => r.id !== roleId)
-        }
-        const success = await saveRoleData(updatedData)
-        if (success) {
-          message.success('角色删除成功')
-        }
-      }
-    })
+  const confirmDeleteRole = async (): Promise<void> => {
+    if (!deleteTarget || !roleData) return
+    const updatedData = {
+      ...roleData,
+      roles: roleData.roles.filter((role) => role.id !== deleteTarget.id)
+    }
+    const success = await saveRoleData(updatedData)
+    if (success) message.success('角色删除成功')
+    setDeleteTarget(null)
   }
 
   // 重命名角色
   const handleRenameRole = (roleId: string): void => {
-    const role = roleData?.roles.find(r => r.id === roleId)
+    const role = roleData?.roles.find((r) => r.id === roleId)
     if (!role) return
     setEditingRoleId(roleId)
     setEditingRoleName(role.name)
@@ -128,7 +118,7 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
 
     const updatedData = {
       ...roleData,
-      roles: roleData.roles.map(r =>
+      roles: roleData.roles.map((r) =>
         r.id === editingRoleId ? { ...r, name: editingRoleName.trim() } : r
       )
     }
@@ -141,24 +131,6 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
     }
   }
 
-  // 获取角色右键菜单
-  const getRoleMenuItems = (roleId: string): MenuProps['items'] => [
-    {
-      key: 'rename',
-      icon: <EditOutlined />,
-      label: '重命名',
-      onClick: () => handleRenameRole(roleId)
-    },
-    { type: 'divider' },
-    {
-      key: 'delete',
-      icon: <DeleteOutlined />,
-      label: '删除',
-      danger: true,
-      onClick: () => handleDeleteRole(roleId)
-    }
-  ]
-
   // 渲染角色项
   const renderRoleItem = (role: Role): JSX.Element => {
     const isSelected = role.id === props.currentRoleId
@@ -166,123 +138,237 @@ export const RolePanel = (props: RolePanelProps): JSX.Element => {
 
     if (isEditing) {
       return (
-        <div key={role.id} className='p-2 border-b border-gray-100'>
-          <Input
+        <div key={role.id} className="p-2 border-b border-gray-100">
+          <input
+            className="input input-sm w-full"
+            aria-label="重命名角色"
             value={editingRoleName}
             onChange={(e) => setEditingRoleName(e.target.value)}
-            onPressEnter={confirmRename}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void confirmRename()
+              if (e.key === 'Escape') {
+                setEditingRoleId(null)
+                setEditingRoleName('')
+              }
+            }}
             onBlur={confirmRename}
             autoFocus
-            size='small'
           />
         </div>
       )
     }
 
     return (
-      <Dropdown
+      <div
         key={role.id}
-        menu={{ items: getRoleMenuItems(role.id) }}
-        trigger={['contextMenu']}
+        className="px-2 py-1"
+        onContextMenu={(event) => {
+          event.preventDefault()
+          setContextMenu({ roleId: role.id, x: event.clientX, y: event.clientY })
+        }}
+        onClick={() => setContextMenu(null)}
       >
-        <div className='px-2 py-1'>
-          <RoleCard
-            role={role}
-            novelPath={rolePath}
-            isSelected={isSelected}
-            onClick={() => props.onSelectRole(role.id)}
-          />
-        </div>
-      </Dropdown>
+        <RoleCard
+          role={role}
+          novelPath={rolePath}
+          isSelected={isSelected}
+          onClick={() => props.onSelectRole(role.id)}
+        />
+      </div>
     )
   }
 
   if (isLoading) {
     return (
-      <div className='h-full flex items-center justify-center bg-gray-50'>
-        <UserOutlined spin style={{ fontSize: 24 }} />
+      <div className="flex h-full items-center justify-center bg-ai-surface">
+        <span className="loading loading-spinner loading-md" />
       </div>
     )
   }
 
   return (
-    <div className='h-full flex flex-col bg-white border-l border-gray-200'>
+    <div className="relative flex h-full flex-col border-l border-ai-border bg-ai-surface">
       {/* 头部 */}
-      <div className='flex items-center justify-between p-3 border-b border-gray-200 bg-gray-50'>
-        <div className='flex items-center gap-2'>
-          <TeamOutlined className='text-purple-500' />
-          <span className='font-semibold'>{roleData?.name || '角色库'}</span>
+      <div className="flex items-center justify-between border-b border-ai-border bg-ai-surface-muted p-3">
+        <div className="flex items-center gap-2">
+          <span className="mdi mdi-account-group-outline text-secondary" aria-hidden="true" />
+          <span className="font-semibold text-ai-text-strong">{roleData?.name || '角色库'}</span>
         </div>
-        <div className='flex items-center gap-1'>
-          <Tooltip title='角色设置'>
-            <Button type='text' size='small' icon={<SettingOutlined />} onClick={props.onOpenSettings} />
-          </Tooltip>
-          <Tooltip title='刷新'>
-            <Button type='text' size='small' icon={<ReloadOutlined />} onClick={loadRoleData} />
-          </Tooltip>
-          <Tooltip title='关闭'>
-            <Button type='text' size='small' icon={<CloseOutlined />} onClick={props.onClose} />
-          </Tooltip>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            aria-label="角色设置"
+            title="角色设置"
+            onClick={props.onOpenSettings}
+          >
+            <span className="mdi mdi-cog-outline" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            aria-label="刷新角色库"
+            title="刷新"
+            onClick={loadRoleData}
+          >
+            <span className="mdi mdi-refresh" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-square"
+            aria-label="关闭角色库"
+            title="关闭"
+            onClick={props.onClose}
+          >
+            <span className="mdi mdi-close" aria-hidden="true" />
+          </button>
         </div>
       </div>
 
       {/* 角色信息 */}
-      <div className='px-3 py-2 border-b border-gray-100 text-sm text-gray-600'>
-        <p className='truncate'>描述：{roleData?.description || '暂无描述'}</p>
+      <div className="border-b border-ai-border px-3 py-2 text-sm text-ai-muted">
+        <p className="truncate">描述：{roleData?.description || '暂无描述'}</p>
         <p>角色数：{roleData?.roles.length || 0}</p>
       </div>
 
       {/* 工具栏 */}
-      <div className='flex items-center gap-2 px-3 py-2 border-b border-gray-100'>
-        <Button
-          type='primary'
-          icon={<PlusOutlined />}
-          size='small'
+      <div className="flex items-center gap-2 border-b border-ai-border px-3 py-2">
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
           onClick={() => setIsAddModalOpen(true)}
         >
+          <span className="mdi mdi-plus" aria-hidden="true" />
           添加角色
-        </Button>
+        </button>
       </div>
 
       {/* 角色列表 */}
-      <div className='flex-1 overflow-auto'>
+      <div className="flex-1 overflow-auto">
         {!roleData?.roles || roleData.roles.length === 0 ? (
-          <div className='flex flex-col items-center justify-center h-full text-gray-400'>
-            <UserOutlined style={{ fontSize: 48 }} />
-            <p className='mt-4'>暂无角色</p>
-            <Button type='link' onClick={() => setIsAddModalOpen(true)}>
+          <div className="flex h-full flex-col items-center justify-center text-ai-muted">
+            <span className="mdi mdi-account-outline text-5xl" aria-hidden="true" />
+            <p className="mt-4">暂无角色</p>
+            <button
+              type="button"
+              className="btn btn-link btn-sm"
+              onClick={() => setIsAddModalOpen(true)}
+            >
               点击添加第一个角色
-            </Button>
+            </button>
           </div>
         ) : (
-          <div className='py-2'>
-            {roleData.roles.map(renderRoleItem)}
-          </div>
+          <div className="py-2">{roleData.roles.map(renderRoleItem)}</div>
         )}
       </div>
 
       {/* 添加角色弹窗 */}
-      <Modal
-        title='添加角色'
+      {contextMenu && (
+        <>
+          <button
+            type="button"
+            className="fixed inset-0 z-40 cursor-default"
+            aria-label="关闭角色菜单"
+            onClick={() => setContextMenu(null)}
+            onContextMenu={(event) => {
+              event.preventDefault()
+              setContextMenu(null)
+            }}
+          />
+          <div
+            className="fixed z-50 min-w-36 rounded-box border border-ai-border bg-base-100 p-1 shadow-lg"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+          >
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm w-full justify-start"
+              onClick={() => {
+                handleRenameRole(contextMenu.roleId)
+                setContextMenu(null)
+              }}
+            >
+              <span className="mdi mdi-pencil-outline" aria-hidden="true" />
+              重命名
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm w-full justify-start text-error"
+              onClick={() => {
+                void handleDeleteRole(contextMenu.roleId)
+                setContextMenu(null)
+              }}
+            >
+              <span className="mdi mdi-delete-outline" aria-hidden="true" />
+              删除
+            </button>
+          </div>
+        </>
+      )}
+
+      <ModalDialog
+        title="添加角色"
         open={isAddModalOpen}
-        onOk={handleAddRole}
-        onCancel={() => {
+        onClose={() => {
           setIsAddModalOpen(false)
           setNewRoleName('')
         }}
-        okText='添加'
-        cancelText='取消'
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setIsAddModalOpen(false)
+                setNewRoleName('')
+              }}
+            >
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => void handleAddRole()}
+            >
+              添加
+            </button>
+          </>
+        }
       >
-        <div className='py-4'>
-          <Input
-            placeholder='请输入角色名称'
+        <div className="py-4">
+          <input
+            className="input input-sm w-full"
+            aria-label="角色名称"
+            placeholder="请输入角色名称"
             value={newRoleName}
             onChange={(e) => setNewRoleName(e.target.value)}
-            onPressEnter={handleAddRole}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleAddRole()
+            }}
             autoFocus
           />
         </div>
-      </Modal>
+      </ModalDialog>
+      <ModalDialog
+        title="确认删除"
+        open={deleteTarget !== null}
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <button type="button" className="btn btn-sm" onClick={() => setDeleteTarget(null)}>
+              取消
+            </button>
+            <button
+              type="button"
+              className="btn btn-error btn-sm"
+              onClick={() => void confirmDeleteRole()}
+            >
+              删除
+            </button>
+          </>
+        }
+      >
+        <p>确定要删除角色 “{deleteTarget?.name}” 吗？</p>
+      </ModalDialog>
     </div>
   )
 }

@@ -1,16 +1,21 @@
-import { createContext, useContext, useState, JSX, Dispatch, useReducer } from 'react'
+import {
+  createContext,
+  useContext,
+  useState,
+  useReducer,
+  type Dispatch,
+  type JSX
+} from 'react'
 
-import mitt, { Emitter } from 'mitt'
-import { message, Modal, TreeDataNode } from 'antd'
-import { HookAPI } from 'antd/es/modal/useModal'
-import { MessageInstance } from 'antd/es/message/interface'
+import mitt, { type Emitter } from 'mitt'
 // 导出格式类型（与主进程导出逻辑共用）
 import type { ExportFormat } from '../../../utils/novel-export'
 import type { ChapterFile } from '../types/novel'
+import type { FileTreeDataNode } from '../../../utils/file-tree'
 
 export type BusEvents = {
-  'explorer:file:click': TreeDataNode
-  'explorer:directory:click': TreeDataNode
+  'explorer:file:click': FileTreeDataNode
+  'explorer:directory:click': FileTreeDataNode
   'top-toolbar:window:open': { key: string; name: string }
   'editor-activate:append': string
   'editor-activate-key:change': string
@@ -44,8 +49,6 @@ export interface CoreState {
 
 export interface Core {
   bus: Emitter<BusEvents>
-  modal: HookAPI
-  message: MessageInstance
   state?: CoreState
   setState: Dispatch<Action>
 }
@@ -79,23 +82,16 @@ const reducer = (state: CoreState, action: Action): CoreState => {
 }
 // 创建一个 Provider组件
 export const CoreProvider = ({ children }: { children: JSX.Element }): JSX.Element => {
-  const [modal, modalContextHolder] = Modal.useModal()
-  const [messageApi, messageContextHolder] = message.useMessage()
-
   const [state, setState] = useReducer(reducer, initialState)
 
   const [core, setCore] = useState<Core>({
     bus,
-    modal,
-    message: messageApi,
     state: state,
     setState: setState
   })
 
   return (
     <CoreContext.Provider value={{ core, setCore }}>
-      {modalContextHolder}
-      {messageContextHolder}
       {children}
     </CoreContext.Provider>
   )
