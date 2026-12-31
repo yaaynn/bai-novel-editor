@@ -109,11 +109,34 @@
   flex-wrap: nowrap;
 }
 
+/*
+ * Tab 按钮被关闭按钮外层 div 包裹，不是 .tabs 的直接子元素，
+ * 因此 daisyUI 的 .tab:is(.tabs>.tab) 规则不会命中；必须显式声明 inline-flex，
+ * 否则 Tailwind preflight 的 svg{display:block} 会把图标与标题拆成两行。
+ */
 [data-testid='main-edit-window'] .tabs > div > .tab {
+  appearance: none;
+  display: inline-flex;
   flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  height: 40px;
+  padding-inline: 0.75rem;
+  font-size: 0.875rem;
   min-width: 0;
   max-width: 240px;
-  justify-content: flex-start;
+  white-space: nowrap;
+
+  > svg {
+    flex-shrink: 0;
+  }
+
+  &[aria-selected='true'] {
+    color: var(--color-base-content);
+    font-weight: 600;
+    box-shadow: inset 0 -2px 0 var(--ne-editor-primary);
+  }
 }
 
 .ant-tree {

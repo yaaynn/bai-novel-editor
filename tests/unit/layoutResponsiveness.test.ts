@@ -34,6 +34,18 @@ describe('主区 Tab 单行与响应式样式', () => {
     expect(scss).not.toContain('sash-module_sash__-4OJg')
   })
 
+  it('Tab 按钮自身为 inline-flex，避免 preflight 的 svg display:block 导致图标与标题分行', () => {
+    const source = readFileSync('src/renderer/src/components/MainEditWindow.tsx', 'utf8')
+    const scss = readFileSync('src/renderer/src/assets/main.scss', 'utf8')
+    expect(source).toContain('tab gap-2 inline-flex items-center whitespace-nowrap')
+    expect(scss).toMatch(
+      /\[data-testid='main-edit-window'\] \.tabs > div > \.tab\s*\{[^}]*display:\s*inline-flex/
+    )
+    expect(scss).toMatch(
+      /\[data-testid='main-edit-window'\] \.tabs > div > \.tab\s*\{[^}]*align-items:\s*center/
+    )
+  })
+
   it('章节侧栏与正文编辑器使用 clampPaneWidth', () => {
     const sidebar = readFileSync('src/renderer/src/components/NovelEditorWithSidebar.tsx', 'utf8')
     const editor = readFileSync('src/renderer/src/components/NovelEditor.tsx', 'utf8')

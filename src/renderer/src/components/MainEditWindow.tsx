@@ -1358,7 +1358,7 @@ export const MainEditWindow = ({
                   type="button"
                   role="tab"
                   aria-selected={activeTabKey === tab.key}
-                  className={`tab gap-2 whitespace-nowrap ${activeTabKey === tab.key ? 'tab-active' : ''}`}
+                  className={`tab gap-2 inline-flex items-center whitespace-nowrap ${activeTabKey === tab.key ? 'tab-active' : ''}`}
                   onClick={() => setActiveTabKey(tab.key)}
                 >
                   {getTabIcon(tab.type)}
