@@ -256,6 +256,21 @@ function createWindow(): void {
     mainWindow.webContents.send('app:close-requested', 'window')
   })
 
+  // 非 macOS：主窗口关闭后若只剩设置窗口，直接退出应用（设置窗口无独立菜单）
+  mainWindow.on('closed', () => {
+    if (process.platform !== 'darwin') {
+      const rest = BrowserWindow.getAllWindows()
+      if (
+        rest.length > 0 &&
+        rest.every(
+          (w) => (w as BrowserWindow & { isAppSettingsWindow?: boolean }).isAppSettingsWindow === true
+        )
+      ) {
+        rest.forEach((w) => w.destroy())
+      }
+    }
+  })
+
   // HMR for renderer base on electron-vite cli.
   // Load the remote URL for development or the local html file for production.
   // 注意：Electron 45 下 app.isPackaged 在开发模式也可能为 true，
@@ -288,9 +303,9 @@ app.whenReady().then(async () => {
 
   // IPC test
   initialIpcMain()
-  // 本地字体枚举：设置窗口的 queryLocalFonts 需要 local-fonts 权限，显式放行
+  // 本地字体枚举需要 local-fonts 权限；剪贴板写入保持放行，避免复制功能被一刀切拒绝
   session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
-    callback(permission === 'local-fonts')
+    callback(permission === 'local-fonts' || permission === 'clipboard-sanitized-write')
   })
   // 编辑器右键菜单：原生菜单 + 选中文本创建设定
   registerEditorContextMenuIpc()

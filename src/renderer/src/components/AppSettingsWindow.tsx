@@ -1,6 +1,7 @@
-import { JSX, useEffect, useState, type CSSProperties } from 'react'
+import { JSX, useEffect, useState } from 'react'
 import {
   FALLBACK_FONTS,
+  applyAppSettings,
   normalizeFontList,
   type AppSettings
 } from '../../../utils/app-settings'
@@ -12,7 +13,10 @@ interface FontOption {
 
 /** 构造下拉选项：首项「跟随默认」，枚举清单，当前自定义值不在清单时附加 */
 function buildFontOptions(fonts: string[], currentValue: string): FontOption[] {
-  const options: FontOption[] = [{ label: '跟随默认', value: '' }, ...fonts.map((f) => ({ label: f, value: f }))]
+  const options: FontOption[] = [
+    { label: '跟随默认', value: '' },
+    ...fonts.map((f) => ({ label: f, value: f }))
+  ]
   if (currentValue && !options.some((option) => option.value === currentValue)) {
     options.push({ label: currentValue, value: currentValue })
   }
@@ -25,6 +29,8 @@ interface FontPickerProps {
   value: string
   fonts: string[]
   previewText: string
+  /** 预览文字的额外样式类（正文字体预览用带 !important 的 CSS 类，inline style 会被全局字体压制） */
+  previewClassName?: string
   onChange: (value: string) => void
 }
 
@@ -34,6 +40,7 @@ function FontPicker({
   value,
   fonts,
   previewText,
+  previewClassName,
   onChange
 }: FontPickerProps): JSX.Element {
   const options = buildFontOptions(fonts, value)
@@ -63,7 +70,7 @@ function FontPicker({
           value={value}
           onChange={(event) => onChange(event.target.value)}
         />
-        <span className="flex-1 truncate text-base-content/80" style={{ fontFamily: value || undefined }}>
+        <span className={`flex-1 truncate text-base-content/80 ${previewClassName ?? ''}`}>
           {previewText}
         </span>
       </div>
@@ -117,12 +124,13 @@ export const AppSettingsWindow = (): JSX.Element => {
     void window.api.saveAppSettings(next)
   }
 
-  // 设置窗口自身也实时预览所选字体
-  const style: CSSProperties = {}
-  if (settings?.uiFontFamily) style.fontFamily = settings.uiFontFamily
+  // 设置窗口自身也实时预览：写入 CSS 变量（inline style 会被全局 !important 压制）
+  useEffect(() => {
+    if (settings) applyAppSettings(settings, document.documentElement.style)
+  }, [settings])
 
   return (
-    <div className="min-h-screen w-full bg-base-100 p-6" style={style}>
+    <div className="min-h-screen w-full bg-base-100 p-6">
       <h1 className="mb-1 text-lg font-semibold">软件设置</h1>
       <p className="mb-6 text-sm text-base-content/60">
         修改后立即生效并自动保存；「跟随默认」表示使用应用内置字体。
@@ -148,6 +156,7 @@ export const AppSettingsWindow = (): JSX.Element => {
             value={settings.editorFontFamily}
             fonts={editorFonts}
             previewText="正文预览：夜色渐深，他在灯下提笔。"
+            previewClassName="font-editor-preview"
             onChange={(value) => update({ editorFontFamily: value })}
           />
           <button

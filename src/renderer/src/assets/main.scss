@@ -186,6 +186,11 @@
   color: var(--color-base-content);
 }
 
+/* 正文字体预览（设置窗口）：用带 !important 的规则避免被全局 * 字体规则压制 */
+.font-editor-preview {
+  font-family: var(--novel-font-family, inherit) !important;
+}
+
 /*
  * Markdown 编辑器（Vditor）：正文宽度随面板自适应。
  * Vditor 会用 preview.maxWidth（当前配置为 1200px）计算左右留白并居中，
