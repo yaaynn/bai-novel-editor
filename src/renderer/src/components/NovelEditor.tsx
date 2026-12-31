@@ -37,7 +37,10 @@ import { LoreQuickCreateModal } from './LoreQuickCreateModal'
 import { LoreDetailModal } from './LoreDetailModal'
 import { AIWritingPanel } from './AIWritingPanel'
 import { createEditorBridge } from '../editor/editor-bridge'
-import { DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT } from '../editor/ai-inline-hint'
+import {
+  DEFAULT_AI_INLINE_HINT_SYSTEM_PROMPT,
+  getAIHintPartialAcceptKey
+} from '../editor/ai-inline-hint'
 import {
   EDITOR_SETTINGS_MAX_PROMPT_LENGTH,
   type EditorSettings
@@ -150,6 +153,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
     const [aiProfiles, setAiProfiles] = useState<LoreAIProfile[]>([])
     // AI 行内提示是否正在请求模型：状态栏图标据此转圈
     const [aiHintBusy, setAiHintBusy] = useState(false)
+    const aiHintPartialAcceptLabel =
+      getAIHintPartialAcceptKey(navigator.platform) === 'Alt-ArrowRight' ? 'Option+→' : 'Ctrl+→'
     // 正文行距：默认 2.1，用户选择会持久化到 localStorage
     const [lineHeight, setLineHeight] = useState<number>(() => {
       const stored = Number(localStorage.getItem(LocalStorageKeys.NOVEL_LINE_HEIGHT))
@@ -686,7 +691,8 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
                     </div>
                     <div className="text-[11px] leading-4 text-base-content/50">
                       设定高亮会在名称下显示虚线，悬停查看资料；AI
-                      行内提示在停笔后给出灰色续写建议，Tab 接受、Esc 忽略。
+                      行内提示在停笔后给出灰色续写建议，{aiHintPartialAcceptLabel} 逐词接受、Tab
+                      全部接受、Esc 忽略。
                     </div>
                     <div className="flex items-center justify-between gap-3 py-1">
                       <span className="text-xs text-base-content/70">行距</span>
@@ -951,7 +957,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
             }
             type="button"
             onClick={handleRequestAIHint}
-            // 阻止按钮抢走编辑器焦点，保证建议出现后可直接 Tab 接受
+            // 阻止按钮抢走编辑器焦点，保证建议出现后可直接用键盘接受
             onMouseDown={(event) => event.preventDefault()}
             disabled={!aiHintEnabled || aiHintBusy}
             className={`flex items-center gap-1 border-0 bg-transparent p-0 ${

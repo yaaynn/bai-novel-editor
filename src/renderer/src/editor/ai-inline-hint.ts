@@ -50,6 +50,9 @@ const setHintEffect = StateEffect.define<AIHintValue | null>()
 /** 请求立即生成一次建议（状态栏图标点击重试） */
 const requestHintEffect = StateEffect.define<null>()
 
+/** 部分接受建议时阻止触发器把插入误判为新输入 */
+const partialAcceptEffect = StateEffect.define<null>()
+
 /** 灰色建议文本组件 */
 class AIHintWidget extends WidgetType {
   constructor(readonly text: string) {
@@ -67,7 +70,9 @@ class AIHintWidget extends WidgetType {
     wrap.textContent = this.text
 
     const tip = document.createElement('span')
-    tip.textContent = ' Tab 接受 · Esc 忽略'
+    const partialKey =
+      getAIHintPartialAcceptKey(navigator.platform) === 'Alt-ArrowRight' ? 'Option+→' : 'Ctrl+→'
+    tip.textContent = `${partialKey} 逐词接受 · Tab 全部接受 · Esc 忽略`
     tip.style.cssText = 'margin-left:8px;font-size:11px;color:#c0c0c0'
     wrap.append(tip)
     return wrap
@@ -123,6 +128,37 @@ function pickHint(raw: string): string | null {
   return firstLine.slice(0, MAX_HINT_LENGTH)
 }
 
+/** 拆出下一个词段及相邻标点；仅有符号时按 grapheme 前进一步 */
+export function splitNextHintWord(text: string): { accepted: string; remainder: string } {
+  if (!text) return { accepted: '', remainder: '' }
+
+  const segments = Array.from(new Intl.Segmenter('zh', { granularity: 'word' }).segment(text))
+  const wordIndex = segments.findIndex((segment) => segment.isWordLike)
+  let end: number
+
+  if (wordIndex < 0) {
+    const firstGrapheme = new Intl.Segmenter('zh', { granularity: 'grapheme' })
+      .segment(text)
+      [Symbol.iterator]()
+      .next().value
+    end = firstGrapheme ? firstGrapheme.index + firstGrapheme.segment.length : text.length
+  } else {
+    const firstWord = segments[wordIndex]
+    end = firstWord.index + firstWord.segment.length
+    for (const segment of segments.slice(wordIndex + 1)) {
+      if (segment.isWordLike || !/^\p{P}+$/u.test(segment.segment)) break
+      end = segment.index + segment.segment.length
+    }
+  }
+
+  return { accepted: text.slice(0, end), remainder: text.slice(end) }
+}
+
+/** 按操作系统选择接受下一个词的快捷键 */
+export function getAIHintPartialAcceptKey(platform: string): 'Alt-ArrowRight' | 'Ctrl-ArrowRight' {
+  return /Mac|iPhone|iPad/i.test(platform) ? 'Alt-ArrowRight' : 'Ctrl-ArrowRight'
+}
+
 /**
  * 请求一次行内续写建议。
  * 结果通过流事件收集，超时或取消时返回 null。
@@ -144,9 +180,7 @@ async function requestContinuation(
   // 指定了服务但没指定模型时使用该服务的默认模型，避免串用其他服务的模型名
   const model = configuredProfileId
     ? configuredModel || undefined
-    : configuredModel ||
-      localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL) ||
-      undefined
+    : configuredModel || localStorage.getItem(LocalStorageKeys.AI_WRITING_MODEL) || undefined
 
   return new Promise<string | null>((resolve) => {
     let settled = false
@@ -241,6 +275,11 @@ export function createAIInlineHintExtension(options: {
       }
 
       update(update: ViewUpdate): void {
+        const isPartialAccept = update.transactions.some((transaction) =>
+          transaction.effects.some((effect) => effect.is(partialAcceptEffect))
+        )
+        if (isPartialAccept) return
+
         const userChanged = update.docChanged || update.selectionSet
         // 状态栏图标点击会派发 requestHintEffect，此时即使没有输入也要重试
         const wantsHint = update.transactions.some((transaction) =>
@@ -263,10 +302,13 @@ export function createAIInlineHintExtension(options: {
         const generation = this.generation
         // 手动重试跳过停顿与频率限制，立即发起请求
         if (wantsHint) this.lastRequestAt = 0
-        this.timer = window.setTimeout(() => {
-          this.timer = null
-          void this.fire(generation)
-        }, wantsHint ? 0 : HINT_DELAY)
+        this.timer = window.setTimeout(
+          () => {
+            this.timer = null
+            void this.fire(generation)
+          },
+          wantsHint ? 0 : HINT_DELAY
+        )
       }
 
       /** 取消定时器与进行中的请求 */
@@ -343,6 +385,24 @@ export function createAIInlineHintExtension(options: {
     return true
   }
 
+  /** 接受下一个词段，并保留建议余文 */
+  const acceptNextHintWord = (view: EditorView): boolean => {
+    const hint = readHint(view)
+    if (!hint) return false
+    const { accepted, remainder } = splitNextHintWord(hint.text)
+    if (!accepted) return false
+    const nextFrom = hint.from + accepted.length
+    view.dispatch({
+      changes: { from: hint.from, to: hint.from, insert: accepted },
+      selection: { anchor: nextFrom },
+      effects: [
+        setHintEffect.of(remainder ? { from: nextFrom, text: remainder } : null),
+        partialAcceptEffect.of(null)
+      ]
+    })
+    return true
+  }
+
   /** Esc 忽略建议 */
   const dismissHint = (view: EditorView): boolean => {
     if (!readHint(view)) return false
@@ -356,6 +416,7 @@ export function createAIInlineHintExtension(options: {
     // 优先级高于默认 Tab/Esc 绑定，但只在存在建议时拦截
     Prec.high(
       keymap.of([
+        { key: getAIHintPartialAcceptKey(navigator.platform), run: acceptNextHintWord },
         { key: 'Tab', run: acceptHint },
         { key: 'Escape', run: dismissHint }
       ])
