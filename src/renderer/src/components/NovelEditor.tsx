@@ -30,6 +30,7 @@ import {
 import { ChapterInfo, VolumeInfo } from '../types/novel'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 import { loadPanelWidth, savePanelWidth } from '../utils/panel-width'
+import { MIN_VISIBLE_PANE_WIDTH, clampPaneWidth } from '../utils/layout-width'
 import { notifyActiveEditorChanged } from '../editor/active-editor'
 import { useContainerWidth } from '../hooks/use-container-width'
 import { LoreExtractModal } from './LoreExtractModal'
@@ -120,14 +121,6 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
     const [quickPlotOpen, setQuickPlotOpen] = useState(false)
     // 分栏容器宽度：用于窗口变窄时限制 AI 面板的最大宽度
     const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
-    // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
-    const maxAiPanelWidth =
-      containerWidth === null
-        ? AI_PANEL_MAX_WIDTH
-        : Math.max(
-            AI_PANEL_MIN_WIDTH,
-            Math.min(AI_PANEL_MAX_WIDTH, containerWidth - EDITOR_MIN_WIDTH)
-          )
     const [aiPanelWidth, setAiPanelWidth] = useState(() =>
       loadPanelWidth(
         LocalStorageKeys.AI_WRITING_PANEL_WIDTH,
@@ -136,6 +129,15 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
         AI_PANEL_MAX_WIDTH
       )
     )
+    // 按容器实际可用宽度钳制 AI 面板，极窄时隐藏面板优先保证正文可读
+    const renderedAiPanelWidth = clampPaneWidth({
+      desired: aiPanelWidth,
+      containerWidth,
+      minWidth: AI_PANEL_MIN_WIDTH,
+      maxWidth: AI_PANEL_MAX_WIDTH,
+      otherPaneMinWidth: EDITOR_MIN_WIDTH
+    })
+    const showAiPanel = aiWritingOpen && renderedAiPanelWidth >= MIN_VISIBLE_PANE_WIDTH
     const resizeStart = useRef<{ x: number; width: number } | null>(null)
     // 自动保存开关：默认开启，用户选择会持久化到 localStorage
     const [autoSave, setAutoSave] = useState<boolean>(
@@ -592,18 +594,20 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
     }
 
     return (
-      <div className="h-full w-full flex flex-col">
+      <div className="h-full w-full min-w-0 overflow-hidden flex flex-col">
         {/* 工具栏 */}
-        <div className="flex items-center justify-between px-4 py-2 bg-base-300 border-b border-base-300">
-          <div className="flex items-center gap-2">
-            <span className="font-medium text-base-content">{props.chapterInfo.title}</span>
+        <div className="flex min-w-0 items-center justify-between gap-3 overflow-x-auto whitespace-nowrap px-4 py-2 bg-base-300 border-b border-base-300">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-medium text-base-content">
+              {props.chapterInfo.title}
+            </span>
             {isDirty && (
               <span className="text-xs text-orange-500 bg-orange-100 px-2 py-0.5 rounded">
                 未保存
               </span>
             )}
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex shrink-0 items-center gap-3">
             <div className="relative">
               <button
                 type="button"
@@ -781,7 +785,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
         </div>
 
         {/* Markdown 格式工具栏：命令直接作用于 CodeMirror 选区 */}
-        <div className="flex items-center gap-1 px-3 py-1 bg-base-100 border-b border-base-300 shrink-0">
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto whitespace-nowrap px-3 py-1 bg-base-100 border-b border-base-300 shrink-0">
           <button
             type="button"
             className="btn btn-ghost btn-xs"
@@ -898,7 +902,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
               onContextMenu={(payload) => window.api.showEditorContextMenu(payload)}
             />
           </div>
-          {aiWritingOpen && (
+          {showAiPanel && (
             <>
               <div
                 role="separator"
@@ -906,19 +910,20 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
                 aria-label="调整 AI 写作面板宽度"
                 className="w-1 shrink-0 cursor-col-resize bg-base-300 transition-colors hover:bg-primary active:bg-primary"
                 onPointerDown={(event) => {
-                  resizeStart.current = { x: event.clientX, width: aiPanelWidth }
+                  resizeStart.current = { x: event.clientX, width: renderedAiPanelWidth }
                   event.currentTarget.setPointerCapture(event.pointerId)
                 }}
                 onPointerMove={(event) => {
                   if (!resizeStart.current) return
-                  const width = Math.max(
-                    AI_PANEL_MIN_WIDTH,
-                    Math.min(
-                      maxAiPanelWidth,
-                      resizeStart.current.width + resizeStart.current.x - event.clientX
-                    )
+                  setAiPanelWidth(
+                    clampPaneWidth({
+                      desired: resizeStart.current.width + resizeStart.current.x - event.clientX,
+                      containerWidth,
+                      minWidth: AI_PANEL_MIN_WIDTH,
+                      maxWidth: AI_PANEL_MAX_WIDTH,
+                      otherPaneMinWidth: EDITOR_MIN_WIDTH
+                    })
                   )
-                  setAiPanelWidth(width)
                 }}
                 onPointerUp={() => {
                   resizeStart.current = null
@@ -931,7 +936,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
               />
               <div
                 className="h-full shrink-0 overflow-hidden border-l border-base-300"
-                style={{ width: Math.min(aiPanelWidth, maxAiPanelWidth) }}
+                style={{ width: renderedAiPanelWidth }}
               >
                 <AIWritingPanel
                   // 切换章节时重置面板内的动作与结果
@@ -953,7 +958,7 @@ export const NovelEditor = forwardRef<NovelEditorHandle, NovelEditorProps>(
         <SymbolInputBar onInsert={(text) => codeMirrorRef.current?.insertMarkdown(text)} />
 
         {/* 字数统计 */}
-        <div className="px-4 py-2 bg-base-200 border-t border-base-300 text-sm text-base-content/60 flex items-center gap-4">
+        <div className="min-w-0 overflow-x-auto whitespace-nowrap px-4 py-2 bg-base-200 border-t border-base-300 text-sm text-base-content/60 flex items-center gap-4">
           <span className="flex items-center gap-1" title="中文字数">
             <FileTextOutlined />
             {wordCount.chinese.toLocaleString()} 字

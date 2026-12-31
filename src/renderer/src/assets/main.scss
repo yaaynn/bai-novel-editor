@@ -91,7 +91,7 @@
   background: var(--color-base-100);
 }
 
-.sash-module_sash__-4OJg {
+[class*='sash-module_sash__'] {
   border-left: 1px solid transparent;
   border-right: 1px solid transparent;
   transition:
@@ -102,6 +102,18 @@
   &[class*='active'] {
     background: var(--ne-editor-primary-soft);
   }
+}
+
+/* 主区标签栏：覆盖 daisyUI .tabs / .tab 默认换行，保证图标与标题始终同排 */
+[data-testid='main-edit-window'] .tabs {
+  flex-wrap: nowrap;
+}
+
+[data-testid='main-edit-window'] .tabs > div > .tab {
+  flex-wrap: nowrap;
+  min-width: 0;
+  max-width: 240px;
+  justify-content: flex-start;
 }
 
 .ant-tree {

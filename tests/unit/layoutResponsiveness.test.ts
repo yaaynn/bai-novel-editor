@@ -1,0 +1,44 @@
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { readFileSync } from 'node:fs'
+import { describe, expect, it } from 'vitest'
+import { MainEditWindow } from '../../src/renderer/src/components/MainEditWindow'
+import { CoreProvider } from '../../src/renderer/src/providers/CoreProvider'
+import { LoreProvider } from '../../src/renderer/src/providers/LoreProvider'
+
+describe('主区 Tab 单行与响应式样式', () => {
+  it('标签栏为单行不换行，标题带截断', () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        CoreProvider,
+        null,
+        createElement(
+          LoreProvider,
+          { workspacePath: '/workspace' },
+          createElement(MainEditWindow, {
+            explorerVisible: true,
+            onShowExplorer: () => {}
+          })
+        )
+      )
+    )
+    expect(html).toContain('role="tablist"')
+    expect(html).toContain('flex-nowrap')
+  })
+
+  it('main.scss 覆盖 daisyUI 的 tabs 换行并修正 Allotment sash 选择器', () => {
+    const scss = readFileSync('src/renderer/src/assets/main.scss', 'utf8')
+    expect(scss).toContain("[data-testid='main-edit-window'] .tabs")
+    expect(scss).toContain('flex-wrap: nowrap')
+    expect(scss).toContain("[class*='sash-module_sash__']")
+    expect(scss).not.toContain('sash-module_sash__-4OJg')
+  })
+
+  it('章节侧栏与正文编辑器使用 clampPaneWidth', () => {
+    const sidebar = readFileSync('src/renderer/src/components/NovelEditorWithSidebar.tsx', 'utf8')
+    const editor = readFileSync('src/renderer/src/components/NovelEditor.tsx', 'utf8')
+    expect(sidebar).toContain('clampPaneWidth')
+    expect(editor).toContain('clampPaneWidth')
+    expect(editor).toContain('MIN_VISIBLE_PANE_WIDTH')
+  })
+})

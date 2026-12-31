@@ -39,6 +39,7 @@ import { NovelEditor, NovelEditorHandle } from './NovelEditor'
 import { NovelOutlineDrawer } from './NovelOutlineDrawer'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 import { loadPanelWidth, savePanelWidth, shouldUseChapterDrawer } from '../utils/panel-width'
+import { clampPaneWidth } from '../utils/layout-width'
 import { useContainerWidth } from '../hooks/use-container-width'
 
 /** 章节面板的默认、最小与最大宽度（像素） */
@@ -137,14 +138,14 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       window.addEventListener('resize', handleResize)
       return () => window.removeEventListener('resize', handleResize)
     }, [containerWidth])
-    // 通过动态 max 压缩面板：非受控拖拽，避免每帧 setState 造成闪烁
-    const maxSidebarWidth =
-      containerWidth === null
-        ? SIDEBAR_MAX_WIDTH
-        : Math.max(
-            SIDEBAR_MIN_WIDTH,
-            Math.min(SIDEBAR_MAX_WIDTH, containerWidth - EDITOR_MIN_WIDTH)
-          )
+    // 按容器实际可用宽度钳制渲染宽度：极窄时优先保证正文可读
+    const renderedSidebarWidth = clampPaneWidth({
+      desired: sidebarWidth,
+      containerWidth,
+      minWidth: SIDEBAR_MIN_WIDTH,
+      maxWidth: SIDEBAR_MAX_WIDTH,
+      otherPaneMinWidth: EDITOR_MIN_WIDTH
+    })
 
     /** 切换单个卷的展开状态：点击卷标题与左侧箭头共用 */
     const toggleVolume = (volumeId: string): void => {
@@ -758,7 +759,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     }
 
     const sidebarContent = (
-      <div className="flex h-full flex-col border-r border-base-300 bg-base-100">
+      <div className="flex h-full min-w-0 flex-col overflow-hidden border-r border-base-300 bg-base-100">
         <div className="p-2 border-b border-base-300 flex flex-wrap items-center gap-2">
           <button type="button" className="btn btn-sm" onClick={() => props.onOpenSettings?.()}>
             <SettingOutlined />
@@ -991,7 +992,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
       <div ref={splitterRef} className="relative flex h-full min-w-0 overflow-hidden bg-base-200">
         {!narrowLayout && (
           <>
-            <aside className="h-full shrink-0" style={{ width: sidebarWidth }}>
+            <aside className="h-full shrink-0" style={{ width: renderedSidebarWidth }}>
               {sidebarContent}
             </aside>
             <div
@@ -1005,13 +1006,14 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
               }}
               onPointerMove={(event: ReactPointerEvent<HTMLDivElement>) => {
                 if (!sidebarResizeStart.current) return
-                const nextWidth = Math.max(
-                  SIDEBAR_MIN_WIDTH,
-                  Math.min(
-                    maxSidebarWidth,
-                    sidebarResizeStart.current.width + event.clientX - sidebarResizeStart.current.x
-                  )
-                )
+                const nextWidth = clampPaneWidth({
+                  desired:
+                    sidebarResizeStart.current.width + event.clientX - sidebarResizeStart.current.x,
+                  containerWidth,
+                  minWidth: SIDEBAR_MIN_WIDTH,
+                  maxWidth: SIDEBAR_MAX_WIDTH,
+                  otherPaneMinWidth: EDITOR_MIN_WIDTH
+                })
                 setSidebarWidth(nextWidth)
               }}
               onPointerUp={() => {
