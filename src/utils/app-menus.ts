@@ -43,6 +43,7 @@ export const AppMenuKeys = {
   exportPicker: 'file:export-picker',
   quit: 'file:quit',
   saveChapter: 'edit:save',
+  quickPlot: 'edit:quick-plot',
   reload: 'view:reload',
   fullscreen: 'view:fullscreen',
   devtools: 'view:devtools',
@@ -103,6 +104,11 @@ export const appMenus: AppMenuGroup[] = [
         key: AppMenuKeys.saveChapter,
         label: '保存当前章节',
         accelerator: 'CmdOrCtrl+S'
+      },
+      {
+        key: AppMenuKeys.quickPlot,
+        label: '快速写剧情',
+        accelerator: 'CmdOrCtrl+I'
       },
       // 以下为 macOS 原生菜单专用的系统标准项，保证输入框内复制粘贴等操作可用
       { key: 'edit:divider-1', type: 'separator', nativeOnly: true },

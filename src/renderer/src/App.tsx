@@ -16,6 +16,7 @@ import type { WorkspaceHistoryItem } from '../../utils/workspace'
 import { useCore } from './providers/CoreProvider'
 import { LoreProvider } from './providers/LoreProvider'
 import type { FileTreeDataNode } from '../../utils/file-tree'
+import { AppMenuKeys } from '../../utils/app-menus'
 
 function App(): JSX.Element {
   const { core } = useCore()
@@ -170,6 +171,10 @@ function App(): JSX.Element {
           // 由主编辑区保存当前小说章节
           core.bus.emit('menu:save')
           break
+        case AppMenuKeys.quickPlot:
+          // 由当前小说编辑界面弹出 Cmd+I 快速剧情浮层
+          core.bus.emit('menu:quick-plot')
+          break
         case 'view:reload':
           if (!workspacePath) {
             // 未加载工作区时没有可丢失的编辑内容，直接刷新
@@ -241,6 +246,7 @@ function App(): JSX.Element {
             content: (
               <div className="text-sm leading-7">
                 <div>Ctrl / Cmd + S：保存当前章节</div>
+                <div>Ctrl / Cmd + I：快速写剧情</div>
                 <div>Ctrl / Cmd + Shift + E：导出整本小说</div>
                 <div>Ctrl / Cmd + W：关闭当前标签页</div>
                 <div>Ctrl / Cmd + N：新建小说</div>

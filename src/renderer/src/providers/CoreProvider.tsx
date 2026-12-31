@@ -23,6 +23,7 @@ export type BusEvents = {
   'menu:new-novel': void
   'menu:close-tab': void
   'menu:save': void
+  'menu:quick-plot': void
   'menu:export': ExportFormat
   'menu:export-picker': void
   'menu:reload': void
