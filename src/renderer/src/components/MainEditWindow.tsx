@@ -375,54 +375,6 @@ export const MainEditWindow = ({
     [tabs, loadNovelTab, saveCurrentChapterId]
   )
 
-  /**
-   * 打开某本小说的关系图 Tab。
-   * 每本小说保持一个单例 Tab；重复打开时更新章节参数并递增 nonce，触发版本定位。
-   */
-  const openRelations = useCallback(
-    (
-      novelPath: string,
-      chapterFilePath: string,
-      chapterId: string | null,
-      novelName: string
-    ): void => {
-      const key = `relations-${novelPath}`
-      const nonce = Date.now()
-
-      setTabs((prev) => {
-        const existing = prev.find((tab) => tab.key === key)
-        if (existing) {
-          return prev.map((tab) =>
-            tab.key === key
-              ? {
-                  ...tab,
-                  type: 'relations' as const,
-                  title: `关系图 · ${novelName}`,
-                  chapterFilePath,
-                  relationsChapterId: chapterId ?? undefined,
-                  relationsNonce: nonce
-                }
-              : tab
-          )
-        }
-        return [
-          ...prev,
-          {
-            key,
-            type: 'relations' as const,
-            title: `关系图 · ${novelName}`,
-            novelPath,
-            chapterFilePath,
-            relationsChapterId: chapterId ?? undefined,
-            relationsNonce: nonce
-          }
-        ]
-      })
-      setActiveTabKey(key)
-    },
-    []
-  )
-
   const selectChapter = useCallback(
     (chapterInfo: ChapterInfo, novelPath: string, chapterFilePath: string) => {
       // 章节在小说 Tab 的侧栏内切换，这里只维护滑动窗口和“当前章节”记录
@@ -1128,22 +1080,18 @@ export const MainEditWindow = ({
   }, [openNovel, openRole, openFile])
   // endregion
 
-  // 菜单「设定 → 关系图」：为当前小说（或首个已打开小说）打开关系图
+  // 菜单「设定 → 关系图」：让当前小说（或首个已打开小说）的侧栏弹窗打开关系图
   useEffect(() => {
     const handleOpenRelationsActive = (): void => {
       const current = tabs.find((tab) => tab.key === activeTabKey)
       const novelTab =
         current?.type === 'novel' ? current : tabs.find((tab) => tab.type === 'novel')
-      if (!novelTab?.novelPath || !novelTab.chapterFilePath) {
+      const handle = novelTab ? novelSidebarHandles.current.get(novelTab.key) : undefined
+      if (!handle) {
         message.info('请先打开一本小说')
         return
       }
-      openRelations(
-        novelTab.novelPath,
-        novelTab.chapterFilePath,
-        novelTab.chapterData?.currentChapterId ?? null,
-        novelTab.chapterData?.name ?? '小说'
-      )
+      handle.openRelations()
     }
 
     // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -1154,7 +1102,7 @@ export const MainEditWindow = ({
       // @ts-ignore
       core.bus.off('relations:open-active', handleOpenRelationsActive)
     }
-  }, [tabs, activeTabKey, openRelations])
+  }, [tabs, activeTabKey])
 
   // 渲染 Tab 内容
   const renderTabContent = (tab: EditTab): JSX.Element => {
@@ -1202,14 +1150,6 @@ export const MainEditWindow = ({
                 setNovelSettingsPath(tab.chapterFilePath!)
                 setShowNovelSettings(true)
               }}
-              onOpenRelations={(chapterId) =>
-                openRelations(
-                  tab.novelPath!,
-                  tab.chapterFilePath!,
-                  chapterId,
-                  tab.chapterData?.name ?? '小说'
-                )
-              }
             />
           </div>
         )

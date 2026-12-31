@@ -40,6 +40,7 @@ import {
 import type { ExportFormat } from '../../../utils/novel-export'
 import { NovelEditor, NovelEditorHandle } from './NovelEditor'
 import { NovelOutlineDrawer } from './NovelOutlineDrawer'
+import { RelationsView } from './relations/RelationsView'
 import { LocalStorageKeys } from '../utils/LocalStorageKeys'
 import { loadPanelWidth, savePanelWidth, shouldUseChapterDrawer } from '../utils/panel-width'
 import { clampPaneWidth } from '../utils/layout-width'
@@ -62,8 +63,6 @@ interface NovelEditorWithSidebarProps {
   onSaveChapter: (chapterId: string, content: string) => Promise<boolean>
   loadedContents: Map<string, string>
   onOpenSettings?: () => void
-  /** 打开本书关系图：传入当前选中章节，用于自动选择对应版本 */
-  onOpenRelations?: (chapterId: string | null) => void
   /** 把编辑器的未保存状态上报给 Tab 层，用于关闭前保护 */
   onDirtyChange?: (dirty: boolean) => void
 }
@@ -85,6 +84,8 @@ export interface NovelSidebarHandle {
   insertText: (text: string) => boolean
   /** 读取当前章节正文 */
   getContent: () => string
+  /** 以弹窗方式打开本书关系图 */
+  openRelations: () => void
 }
 
 /** 生成卷/章节的唯一 id（与主进程 addChapter 的格式保持一致） */
@@ -120,6 +121,8 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
     // 大纲抽屉：是否打开，以及打开时定位的卷（null 表示总大纲）
     const [outlineOpen, setOutlineOpen] = useState(false)
     const [outlineVolumeId, setOutlineVolumeId] = useState<string | null>(null)
+    // 关系图弹窗：代替旧的关系图 Tab
+    const [relationsOpen, setRelationsOpen] = useState(false)
     // 分栏容器宽度：用于窗口变窄时限制章节面板的最大宽度
     const [splitterRef, containerWidth] = useContainerWidth<HTMLDivElement>()
     const [sidebarWidth, setSidebarWidth] = useState(() =>
@@ -624,7 +627,8 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
         save: () => editorRef.current?.save() ?? Promise.resolve(true),
         exportNovel: handleExport,
         insertText: (text: string): boolean => editorRef.current?.insertText(text) ?? false,
-        getContent: (): string => editorRef.current?.getContent() ?? ''
+        getContent: (): string => editorRef.current?.getContent() ?? '',
+        openRelations: (): void => setRelationsOpen(true)
       }),
       [handleExport]
     )
@@ -856,7 +860,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             aria-label="关系图"
             onClick={() => {
               setChapterDrawerOpen(false)
-              props.onOpenRelations?.(selectedChapterId)
+              setRelationsOpen(true)
             }}
           >
             <ApartmentOutlined />
@@ -1296,6 +1300,25 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
             {treeContextMenu.items}
           </ul>
         )}
+
+        {/* 关系图弹窗：不再占用标签页 */}
+        <ModalDialog
+          open={relationsOpen}
+          title={`关系图 · ${props.chapterData.name}`}
+          width={1200}
+          bodyClassName="h-[78vh]"
+          onClose={() => setRelationsOpen(false)}
+        >
+          {relationsOpen && (
+            <RelationsView
+              novelPath={props.novelPath}
+              chapterFilePath={props.chapterFilePath}
+              novelName={props.chapterData.name}
+              initialChapterId={selectedChapterId}
+              active
+            />
+          )}
+        </ModalDialog>
       </div>
     )
   }

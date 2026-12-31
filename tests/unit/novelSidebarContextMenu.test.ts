@@ -56,3 +56,20 @@ describe('章节侧栏头部紧凑工具栏', () => {
     expect(icons).toContain('FolderPlusOutlined')
   })
 })
+
+describe('关系图弹窗', () => {
+  const sidebar = readFileSync('src/renderer/src/components/NovelEditorWithSidebar.tsx', 'utf8')
+  const main = readFileSync('src/renderer/src/components/MainEditWindow.tsx', 'utf8')
+
+  it('侧栏关系图按钮在弹窗中打开 RelationsView，不再新开 Tab', () => {
+    expect(sidebar).toContain('const [relationsOpen, setRelationsOpen]')
+    expect(sidebar).toContain('<RelationsView')
+    expect(sidebar).not.toContain('props.onOpenRelations')
+  })
+
+  it('顶部菜单「设定 → 关系图」通过侧栏句柄触发弹窗', () => {
+    expect(sidebar).toContain('openRelations: () => void')
+    expect(main).toContain('handle.openRelations()')
+    expect(main).not.toContain('onOpenRelations={')
+  })
+})
