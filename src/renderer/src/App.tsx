@@ -35,6 +35,15 @@ function App(): JSX.Element {
   const [infoDialog, setInfoDialog] = useState<{ title: string; content: JSX.Element } | null>(null)
   // 是否显示底部工具栏
   const [openBottomToolbarWindow, setOpenBottomToolbarWindow] = useState<boolean>(false)
+  // 资源管理器是否可见：收起/拖到 0 后持久化用户偏好
+  const [explorerVisible, setExplorerVisible] = useState<boolean>(
+    () => localStorage.getItem(LocalStorageKeys.EXPLORER_VISIBLE) !== 'false'
+  )
+
+  const handleExplorerVisibleChange = useCallback((visible: boolean): void => {
+    setExplorerVisible(visible)
+    localStorage.setItem(LocalStorageKeys.EXPLORER_VISIBLE, String(visible))
+  }, [])
   // 小说设置弹窗状态
   const [novelSettings, setNovelSettings] = useState<{
     visible: boolean
@@ -381,14 +390,27 @@ function App(): JSX.Element {
             <TopMenu menuItems={menus} onMenuClick={handleMenuClick} />
           </div>
         )}
-        <div className="min-h-0 flex-1">
-          <Allotment minSize={100}>
+        <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+          <Allotment
+            minSize={100}
+            onVisibleChange={(index, visible) => {
+              // 索引 0 为资源管理器；拖到 0 时 Allotment 触发隐藏
+              if (index === 0) handleExplorerVisibleChange(visible)
+            }}
+          >
             {/*顶部菜单*/}
-            <Allotment.Pane preferredSize={300} className={'h-full'}>
+            <Allotment.Pane
+              visible={explorerVisible}
+              preferredSize={240}
+              minSize={120}
+              snap
+              className={'h-full'}
+            >
               <Explorer
                 fileTreeDataNode={treeDataNode ? [treeDataNode] : []}
                 workspacePath={workspacePath}
                 onRefresh={refreshFileTree}
+                onCollapse={() => handleExplorerVisibleChange(false)}
                 onChangeWorkspace={() => {
                   // 回到工作区选择页；历史记录与“上次工作区”保留
                   setWorkspacePath(undefined)
@@ -410,7 +432,10 @@ function App(): JSX.Element {
                 <Allotment vertical={false}>
                   {/*编辑区*/}
                   <Allotment.Pane>
-                    <MainEditWindow />
+                    <MainEditWindow
+                      explorerVisible={explorerVisible}
+                      onShowExplorer={() => handleExplorerVisibleChange(true)}
+                    />
                   </Allotment.Pane>
                   {/*右工具区域*/}
                 </Allotment>

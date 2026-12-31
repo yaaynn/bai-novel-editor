@@ -7,6 +7,8 @@ import {
   mdiCalendarOutline,
   mdiCameraOutline,
   mdiCheck,
+  mdiChevronLeft,
+  mdiChevronRight,
   mdiClockOutline,
   mdiClose,
   mdiCogOutline,
@@ -106,4 +108,6 @@ export const ExportOutlined = createIcon(mdiExport, 'ExportOutlined')
 export const MoreOutlined = createIcon(mdiDotsHorizontal, 'MoreOutlined')
 export const ProfileOutlined = createIcon(mdiTextBoxOutline, 'ProfileOutlined')
 export const MenuOutlined = createIcon(mdiMenu, 'MenuOutlined')
+export const MenuFoldOutlined = createIcon(mdiChevronLeft, 'MenuFoldOutlined')
+export const MenuUnfoldOutlined = createIcon(mdiChevronRight, 'MenuUnfoldOutlined')
 export const FileOutlined = createIcon(mdiFileOutline, 'FileOutlined')

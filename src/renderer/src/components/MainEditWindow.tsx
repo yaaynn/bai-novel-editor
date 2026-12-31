@@ -26,7 +26,8 @@ import {
   BookOutlined,
   TeamOutlined,
   FileTextOutlined,
-  TagsOutlined
+  TagsOutlined,
+  MenuUnfoldOutlined
 } from './icons'
 
 // Tab 类型
@@ -76,7 +77,12 @@ function normalizeChapterFileData(data: ChapterFile): ChapterFile {
   }
 }
 
-export const MainEditWindow = (): JSX.Element => {
+export interface MainEditWindowProps {
+  explorerVisible: boolean
+  onShowExplorer: () => void
+}
+
+export const MainEditWindow = ({ explorerVisible, onShowExplorer }: MainEditWindowProps): JSX.Element => {
   const { core } = useCore()
   // 设定库的待保存状态与当前工作区路径
   const { pending: lorePending, flushSave: flushLoreSave, workspacePath } = useLore()
@@ -1321,58 +1327,72 @@ export const MainEditWindow = (): JSX.Element => {
   }
 
   return (
-    <div data-testid="main-edit-window" className="h-full w-full flex bg-base-200/25">
+    <div
+      data-testid="main-edit-window"
+      className="h-full w-full min-w-0 overflow-hidden flex bg-base-200/25"
+    >
       {/* 主编辑区 */}
-      <div className="flex-1 flex flex-col">
-        {tabs.length > 0 ? (
-          <div className="flex h-full min-h-0 flex-col">
-            <div
-              role="tablist"
-              className="tabs tabs-bordered min-h-10 shrink-0 overflow-x-auto border-b border-base-300 bg-base-200 px-2"
+      <div className="min-w-0 flex-1 flex flex-col">
+        <div className="flex h-10 min-w-0 shrink-0 items-center border-b border-base-300 bg-base-200 px-2">
+          {!explorerVisible && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm btn-circle mr-1 shrink-0 text-base-content/60"
+              title="展开资源管理器"
+              aria-label="展开资源管理器"
+              onClick={onShowExplorer}
             >
-              {tabs.map((tab) => (
-                <div key={tab.key} className="flex items-center">
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTabKey === tab.key}
-                    className={`tab gap-2 whitespace-nowrap ${activeTabKey === tab.key ? 'tab-active' : ''}`}
-                    onClick={() => setActiveTabKey(tab.key)}
-                  >
-                    {getTabIcon(tab.type)}
-                    {tab.title}
-                    {tab.dirty && (
-                      <span className="text-warning" aria-label="未保存">
-                        ●
-                      </span>
-                    )}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-xs btn-circle mr-1"
-                    aria-label={`关闭${tab.title}`}
-                    onClick={() => closeTab(tab.key)}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-            <div className="min-h-0 flex-1">
-              {tabs.map((tab) => (
-                <div
-                  key={tab.key}
-                  role="tabpanel"
-                  hidden={activeTabKey !== tab.key}
-                  className="h-full"
+              <MenuUnfoldOutlined />
+            </button>
+          )}
+          <div
+            role="tablist"
+            className="tabs tabs-bordered flex min-w-0 flex-1 flex-nowrap overflow-x-auto"
+          >
+            {tabs.map((tab) => (
+              <div key={tab.key} className="flex shrink-0 items-center">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTabKey === tab.key}
+                  className={`tab gap-2 whitespace-nowrap ${activeTabKey === tab.key ? 'tab-active' : ''}`}
+                  onClick={() => setActiveTabKey(tab.key)}
                 >
-                  {renderTabContent(tab)}
-                </div>
-              ))}
-            </div>
+                  {getTabIcon(tab.type)}
+                  <span className="min-w-0 truncate">{tab.title}</span>
+                  {tab.dirty && (
+                    <span className="text-warning" aria-label="未保存">
+                      ●
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-xs btn-circle mr-1"
+                  aria-label={`关闭${tab.title}`}
+                  onClick={() => closeTab(tab.key)}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+        {tabs.length > 0 ? (
+          <div className="min-h-0 min-w-0 flex-1">
+            {tabs.map((tab) => (
+              <div
+                key={tab.key}
+                role="tabpanel"
+                hidden={activeTabKey !== tab.key}
+                className="h-full min-w-0"
+              >
+                {renderTabContent(tab)}
+              </div>
+            ))}
           </div>
         ) : (
-          <div className="ne-empty-state h-full flex items-center justify-center">
+          <div className="ne-empty-state min-h-0 min-w-0 flex-1 flex items-center justify-center">
             <div className="text-center">
               <div className="mb-1 font-semibold text-base-content/70">开始创作</div>
               <div className="text-sm text-base-content/45">从左侧资源管理器打开文件开始编辑</div>

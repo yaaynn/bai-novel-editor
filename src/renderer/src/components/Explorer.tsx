@@ -10,7 +10,8 @@ import {
   TeamOutlined,
   FileTextOutlined,
   BookOutlined,
-  ReloadOutlined
+  ReloadOutlined,
+  MenuFoldOutlined
 } from './icons'
 import { JSX, useEffect, useState, type MouseEvent } from 'react'
 import { message } from './notifications'
@@ -132,6 +133,7 @@ export interface ExplorerProps {
   onOpenNovel?: (folderPath: string) => void
   onCreateNovel?: () => void
   onNovelSettings?: (folderPath: string, chapterFilePath: string) => void
+  onCollapse?: () => void
 }
 
 export const Explorer = (props: ExplorerProps): JSX.Element => {
@@ -696,6 +698,15 @@ export const Explorer = (props: ExplorerProps): JSX.Element => {
             onClick={() => props.onChangeWorkspace?.()}
           >
             <SwapOutlined />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm btn-circle text-base-content/60"
+            title="收起资源管理器"
+            aria-label="收起资源管理器"
+            onClick={() => props.onCollapse?.()}
+          >
+            <MenuFoldOutlined />
           </button>
         </div>
       </div>
