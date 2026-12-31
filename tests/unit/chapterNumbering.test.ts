@@ -40,7 +40,7 @@ describe('章节编号', () => {
     expect(formatChapterNumber(11, 'chinese-lower')).toBe('第十一章')
     expect(formatChapterNumber(110, 'chinese-lower')).toBe('第一百一十章')
     expect(formatChapterNumber(1010, 'chinese-lower')).toBe('第一千零一十章')
-    expect(formatChapterNumber(1011, 'chinese-lower')).toBe('第一千零十一章')
+    expect(formatChapterNumber(1011, 'chinese-lower')).toBe('第一千零一十一章')
     expect(formatChapterNumber(1001, 'chinese-lower')).toBe('第一千零一章')
   })
 
