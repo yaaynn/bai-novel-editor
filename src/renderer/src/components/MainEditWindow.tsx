@@ -66,6 +66,14 @@ function normalizeRoleFileData(data: RoleFile, roleName: string): RoleFile {
   return data
 }
 
+/** 兼容旧小说只保留扁平 chapters 的数据，保证设置保存后侧栏仍可访问 volumes。 */
+function normalizeChapterFileData(data: ChapterFile): ChapterFile {
+  return {
+    ...data,
+    volumes: Array.isArray(data.volumes) ? data.volumes : []
+  }
+}
+
 export const MainEditWindow = (): JSX.Element => {
   const { core } = useCore()
   // 设定库的待保存状态与当前工作区路径
@@ -945,10 +953,7 @@ export const MainEditWindow = (): JSX.Element => {
         return /^[A-Za-z]:\//.test(normalized) ? normalized.toLowerCase() : normalized
       }
       const savedPath = normalizePath(chapterFilePath)
-      const normalizedData: ChapterFile = {
-        ...data,
-        volumes: Array.isArray(data.volumes) ? data.volumes : []
-      }
+      const normalizedData = normalizeChapterFileData(data)
       setTabs(prev => prev.map(tab =>
         tab.chapterFilePath && normalizePath(tab.chapterFilePath) === savedPath
           ? { ...tab, title: normalizedData.name, chapterData: normalizedData }
@@ -1331,10 +1336,11 @@ export const MainEditWindow = (): JSX.Element => {
               JSON.stringify(data, null, 2)
             )
             if (success) {
+              const normalizedData = normalizeChapterFileData(data)
               // 同步内存中的 Tab：标题跟随新名称，章节索引保持最新
               setTabs(prev => prev.map(t =>
                 t.chapterFilePath === novelSettingsPath
-                  ? { ...t, title: data.name, chapterData: data }
+                  ? { ...t, title: normalizedData.name, chapterData: normalizedData }
                   : t
               ))
             }

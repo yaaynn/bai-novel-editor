@@ -170,6 +170,7 @@ function toLowerChineseNumber(number: number): string {
     const rest = number % 1000
     if (!rest) return `${digits[thousand]}千`
     if (rest < 10) return `${digits[thousand]}千零${digits[rest]}`
+    if (rest === 10) return `${digits[thousand]}千零一十`
     if (rest < 100) return `${digits[thousand]}千零${toLowerChineseNumber(rest)}`
     return `${digits[thousand]}千${toLowerChineseNumber(rest)}`
   }
