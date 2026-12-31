@@ -95,6 +95,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   // 弹窗状态与输入值
   const [dialog, setDialog] = useState<DialogState>(null)
   const [dialogValue, setDialogValue] = useState('')
+  const [dialogDefaultTitle, setDialogDefaultTitle] = useState('')
   const [dialogLoading, setDialogLoading] = useState(false)
   // 编辑器句柄：切换章节前用于查询/触发保存
   const editorRef = useRef<NovelEditorHandle>(null)
@@ -227,6 +228,7 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
   const openDialog = (state: DialogState, initialValue = ''): void => {
     setDialog(state)
     setDialogValue(initialValue)
+    setDialogDefaultTitle(initialValue)
   }
 
   // 计算下一个章节文件名（沿用 chapter-001.md 的命名规则）
@@ -1003,7 +1005,14 @@ export const NovelEditorWithSidebar = forwardRef<NovelSidebarHandle, NovelEditor
                   value: volume.id,
                   label: `${volume.title}（${volume.chapters.length} 章）`
                 }))}
-                onChange={(volumeId) => setDialog({ type: 'newChapter', volumeId })}
+                onChange={(volumeId) => {
+                  setDialog({ type: 'newChapter', volumeId })
+                  if (dialogValue === dialogDefaultTitle) {
+                    const nextTitle = buildNewChapterTitle(volumeId)
+                    setDialogValue(nextTitle)
+                    setDialogDefaultTitle(nextTitle)
+                  }
+                }}
               />
             </div>
           )}

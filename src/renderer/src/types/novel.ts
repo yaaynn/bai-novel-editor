@@ -153,19 +153,20 @@ function toLowerChineseNumber(number: number): string {
     const rest = number % 10
     return `${ten === 1 ? '' : digits[ten]}十${rest ? digits[rest] : ''}`
   }
+  if (number < 1000) {
+    const hundred = Math.floor(number / 100)
+    const rest = number % 100
+    if (!rest) return `${digits[hundred]}百`
+    if (rest < 10) return `${digits[hundred]}百零${digits[rest]}`
+    return `${digits[hundred]}百${toLowerChineseNumber(rest)}`
+  }
   if (number < 10000) {
-    let result = ''
-    const thousands = Math.floor(number / 1000)
-    const hundreds = Math.floor((number % 1000) / 100)
-    const tens = Math.floor((number % 100) / 10)
-    const ones = number % 10
-    if (thousands) result += `${digits[thousands]}千`
-    if (hundreds) result += `${digits[hundreds]}百`
-    else if (thousands) result += '零'
-    if (tens) result += `${tens === 1 && !thousands && !hundreds ? '' : digits[tens]}十`
-    else if ((hundreds || thousands) && ones) result += '零'
-    if (ones) result += digits[ones]
-    return result
+    const thousand = Math.floor(number / 1000)
+    const rest = number % 1000
+    if (!rest) return `${digits[thousand]}千`
+    if (rest < 10) return `${digits[thousand]}千零${digits[rest]}`
+    if (rest < 100) return `${digits[thousand]}千零${toLowerChineseNumber(rest)}`
+    return `${digits[thousand]}千${toLowerChineseNumber(rest)}`
   }
   return String(number)
 }
