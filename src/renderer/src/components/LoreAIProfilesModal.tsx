@@ -257,7 +257,6 @@ export const LoreAIProfilesModal = ({
             type="button"
             className="btn btn-sm"
             onClick={handleCreate}
-            disabled={Boolean(draft)}
           >
             <span className="mdi mdi-plus" aria-hidden="true" />
             新增配置
@@ -297,7 +296,6 @@ export const LoreAIProfilesModal = ({
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() => handleEdit(profile)}
-                    disabled={Boolean(draft)}
                   >
                     编辑
                   </button>
@@ -305,7 +303,7 @@ export const LoreAIProfilesModal = ({
                     type="button"
                     className="btn btn-ghost btn-sm text-error"
                     onClick={() => setDeleteTarget(profile)}
-                    disabled={Boolean(draft) || saving}
+                    disabled={saving}
                   >
                     删除
                   </button>
@@ -315,13 +313,36 @@ export const LoreAIProfilesModal = ({
           </div>
         )}
 
-        {/* 编辑区域：选择预设后自动填充，仍可手动修改 */}
-        {draft && (
-          <div className="flex flex-col gap-3 rounded-md border border-ai-border bg-ai-surface-muted p-3">
-            <div className="text-sm font-medium text-ai-text-strong">
-              {draft.id ? '编辑配置' : '新增配置'}
+        {/* 编辑弹窗：独立弹窗展示表单，避免表单藏在列表下方看不出来 */}
+        <ModalDialog
+          open={draft !== null}
+          width={640}
+          title={draft?.id ? '编辑配置' : '新增配置'}
+          onClose={() => setDraft(null)}
+          footer={
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setDraft(null)}
+                disabled={saving}
+              >
+                取消
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => void handleSave()}
+                disabled={saving}
+              >
+                {saving && <span className="loading loading-spinner loading-xs" />}
+                保存配置
+              </button>
             </div>
-
+          }
+        >
+          {draft && (
+            <div className="flex flex-col gap-3">
             <select
               className="select select-sm w-full"
               aria-label="服务预设"
@@ -542,28 +563,9 @@ export const LoreAIProfilesModal = ({
             <div className="text-xs text-ai-muted">
               密钥使用系统安全存储加密保存在本机，只留在主进程，不会写进小说工作区。
             </div>
-
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => setDraft(null)}
-                disabled={saving}
-              >
-                取消
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => void handleSave()}
-                disabled={saving}
-              >
-                {saving && <span className="loading loading-spinner loading-xs" />}
-                保存配置
-              </button>
             </div>
-          </div>
-        )}
+          )}
+        </ModalDialog>
       </div>
       <ModalDialog
         open={deleteTarget !== null}
